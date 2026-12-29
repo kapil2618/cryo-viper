@@ -22,7 +22,6 @@ jobs:
         with:
           distribution: 'temurin'
           java-version: '17'
-          cache: 'gradle'
 
       - name: Install Capacitor dependencies
         run: npm install
@@ -35,13 +34,18 @@ jobs:
           if [ ! -d android ]; then npx cap add android; fi
           npx cap sync android
 
-      - name: Force landscape fullscreen & GPU WebGL acceleration
+      - name: Configure Android SDK, landscape orientation & GPU WebGL
         run: |
+          if [ -n "$ANDROID_HOME" ] && [ ! -f android/local.properties ]; then
+            echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+          fi
           python3 - <<'PY'
           p = 'android/app/src/main/AndroidManifest.xml'
           s = open(p).read()
-          if 'screenOrientation' not in s:
-              s = s.replace('<activity', '<activity android:screenOrientation="sensorLandscape" android:hardwareAccelerated="true"', 1)
+          if 'android:screenOrientation=' not in s:
+              s = s.replace('<activity', '<activity\n            android:screenOrientation="sensorLandscape"', 1)
+          if 'android:hardwareAccelerated=' not in s:
+              s = s.replace('<activity', '<activity\n            android:hardwareAccelerated="true"', 1)
           open(p, 'w').write(s)
           PY
 
