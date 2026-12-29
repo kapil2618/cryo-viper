@@ -1,0 +1,3253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Cryo Viper</title>
+<meta name="description" content="Cyber-city canyons, glaciers, clouds, and supersonic flight">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; user-select: none; }
+  canvas { display: block; }
+  #hud {
+    position: fixed; inset: 14px 18px auto 18px; display: flex; justify-content: space-between; align-items: flex-start;
+    font-size: 16px; letter-spacing: 1.5px; pointer-events: none;
+  }
+  .hud-group {
+    display: flex; flex-direction: column; gap: 4px;
+    padding: 7px 12px; border-radius: 6px;
+    background: color-mix(in srgb, var(--background) 62%, transparent);
+    border: 1px solid color-mix(in srgb, var(--foreground) 16%, transparent);
+    backdrop-filter: blur(6px);
+  }
+  .hud-row { display: flex; align-items: baseline; gap: 10px; }
+  .hud-group .dim { color: color-mix(in srgb, var(--foreground) 85%, var(--background)); }
+  .hud-label { font-size: 11px; opacity: 0.92; letter-spacing: 2px; }
+  #score { font-size: 26px; font-weight: 700; color: var(--foreground); line-height: 1; }
+  #combo { font-size: 14px; font-weight: 700; color: var(--accent); opacity: 0; transition: opacity 0.15s; }
+  #combo.show { opacity: 1; }
+  #sector-tag { font-size: 10px; padding: 2px 7px; border-radius: 99px; border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); background: color-mix(in srgb, var(--background) 55%, transparent); color: var(--accent); letter-spacing: 2px; width: fit-content; }
+  #hud-bottom {
+    position: fixed; inset: auto 18px 14px 18px; display: flex; justify-content: space-between; align-items: flex-end;
+    pointer-events: none; font-size: 12px; letter-spacing: 1.5px;
+  }
+  #alt-tape {
+    position: fixed; left: 18px; top: 50%; transform: translateY(-50%);
+    padding: 8px 11px; border-radius: 6px; pointer-events: none;
+    background: color-mix(in srgb, var(--background) 55%, transparent);
+    border-left: 2px solid var(--accent);
+    display: flex; flex-direction: column; gap: 2px; font-size: 11px; letter-spacing: 1.5px;
+  }
+  #alt-value { font-size: 19px; font-weight: 700; color: var(--foreground); }
+  #alt-layer { font-size: 9px; color: var(--accent); letter-spacing: 2px; }
+  #horizon-ladder {
+    position: fixed; left: 50%; top: 50%; width: 220px; height: 140px;
+    transform: translate(-50%, -50%); pointer-events: none; opacity: 0; transition: opacity 0.2s;
+  }
+  #horizon-ladder.show { opacity: 0.42; }
+  #horizon-ladder .hl-bar {
+    position: absolute; top: 50%; width: 42px; height: 1px; background: var(--accent);
+  }
+  #horizon-ladder .hl-bar.left { left: 10px; }
+  #horizon-ladder .hl-bar.right { right: 10px; }
+  #horizon-ladder .hl-bar::after {
+    content: ""; position: absolute; top: -1px; width: 1px; height: 6px; background: var(--accent);
+  }
+  #horizon-ladder .hl-bar.left::after { right: 0; }
+  #horizon-ladder .hl-bar.right::after { left: 0; }
+  /* Responsive touch controls (auto-enabled on touch devices / phones) */
+  #touch-ui {
+    position: fixed; inset: 0; pointer-events: none; display: none; z-index: 20;
+  }
+  #touch-ui.active { display: block; }
+  #joy-zone {
+    position: absolute; left: max(18px, env(safe-area-inset-left)); bottom: max(92px, env(safe-area-inset-bottom));
+    width: 132px; height: 132px; border-radius: 50%; pointer-events: auto; touch-action: none;
+    background: color-mix(in srgb, var(--background) 42%, transparent);
+    border: 2px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  }
+  #joy-knob {
+    position: absolute; left: 50%; top: 50%; width: 52px; height: 52px;
+    transform: translate(-50%, -50%); border-radius: 50%;
+    background: color-mix(in srgb, var(--accent) 62%, transparent);
+    border: 2px solid var(--foreground);
+  }
+  #touch-btns {
+    position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(92px, env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; gap: 10px; align-items: flex-end; pointer-events: auto;
+  }
+  .touch-row { display: flex; gap: 10px; }
+  .tbtn {
+    min-width: 66px; height: 52px; padding: 0 14px; border-radius: 12px; touch-action: none;
+    background: color-mix(in srgb, var(--background) 62%, transparent);
+    border: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    color: var(--foreground); font-family: inherit; font-weight: 700; font-size: 12px; letter-spacing: 1.5px;
+  }
+  .tbtn.fire { border-color: var(--cyan); color: var(--cyan); min-width: 78px; height: 64px; }
+  .tbtn.boost { border-color: var(--orange); color: var(--orange); min-width: 78px; height: 64px; }
+  .tbtn.down { background: color-mix(in srgb, var(--accent) 38%, var(--background)); }
+  #touch-top {
+    position: absolute; top: max(14px, env(safe-area-inset-top)); right: 170px; pointer-events: auto; display: flex; gap: 8px;
+  }
+  .tbtn.mini { min-width: 44px; height: 36px; padding: 0 10px; font-size: 11px; border-radius: 8px; }
+  .bar-wrap { width: 166px; height: 8px; background: color-mix(in srgb, var(--foreground) 18%, var(--background)); border: 1px solid color-mix(in srgb, var(--foreground) 32%, transparent); border-radius: 2px; overflow: hidden; }
+  .bar-fill { height: 100%; width: 100%; background: var(--accent); transition: width 0.08s linear; }
+  #hull-fill { background: var(--cyan); }
+  #boost-fill { background: var(--orange); }
+  #speed-readout { font-size: 20px; font-weight: 700; color: var(--foreground); }
+  #reticle {
+    position: fixed; left: 50%; top: 50%; width: 64px; height: 64px; transform: translate(-50%, -50%);
+    pointer-events: none; opacity: 0; transition: opacity 0.2s;
+  }
+  #reticle.show { opacity: 0.7; }
+  #reticle::before, #reticle::after {
+    content: ""; position: absolute; border: 1px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  }
+  #reticle::before { inset: 14px; border-radius: 50%; border-top-color: transparent; border-bottom-color: transparent; }
+  #reticle::after { left: 30px; top: 30px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); border: none; }
+  #cockpit-mask {
+    position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.25s;
+    background:
+      linear-gradient(125deg, color-mix(in srgb, var(--background) 85%, #000) 0%, transparent 11%),
+      linear-gradient(-125deg, color-mix(in srgb, var(--background) 85%, #000) 0%, transparent 11%),
+      linear-gradient(to top, color-mix(in srgb, var(--background) 88%, #000) 0%, transparent 22%);
+  }
+  #cockpit-mask.show { opacity: 1; }
+  #hit-flash {
+    position: fixed; inset: 0; pointer-events: none; opacity: 0;
+    box-shadow: inset 0 0 110px 28px var(--red);
+  }
+  #lightning-flash {
+    position: fixed; inset: 0; pointer-events: none; opacity: 0;
+    background: var(--foreground);
+  }
+  #storm-banner {
+    position: fixed; top: 68px; left: 50%; transform: translateX(-50%);
+    font-size: 13px; letter-spacing: 4px; color: var(--accent);
+    padding: 4px 16px; border-bottom: 1px solid color-mix(in srgb, var(--accent) 55%, transparent);
+    pointer-events: none; opacity: 0; transition: opacity 0.35s;
+    text-shadow: 0 2px 10px var(--background);
+  }
+  #storm-banner.show { opacity: 1; }
+  .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; background: color-mix(in srgb, var(--background) 24%, transparent); }
+  .screen.show { display: grid; }
+  #title.show { align-items: start; padding-top: 8vh; background: none; }
+  .screen > div { padding: 22px 38px; border-radius: 12px; background: color-mix(in srgb, var(--background) 74%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 34%, transparent); backdrop-filter: blur(8px); }
+  .screen button, .screen [data-click] { pointer-events: auto; }
+  .screen h1 { margin: 0 0 10px; font-size: 56px; letter-spacing: 6px; color: var(--accent); }
+  .screen p { margin: 7px 0; font-size: 15px; }
+  .key { color: var(--accent); font-weight: 700; }
+  .dim { color: color-mix(in srgb, var(--foreground) 58%, var(--background)); }
+  #help table { margin: 12px auto; border-spacing: 18px 6px; font-size: 15px; text-align: left; }
+</style>
+<!-- three.js 0.180 and its bloom passes, bundled beside index.html so it works offline, in Game Vibes, GitHub Pages, and Android APK. -->
+<script src="three.min.js"></script>
+</head>
+<body>
+<div id="hit-flash"></div>
+<div id="lightning-flash"></div>
+<div id="cockpit-mask"></div>
+<div id="horizon-ladder"><div class="hl-bar left"></div><div class="hl-bar right"></div></div>
+<div id="reticle"></div>
+<div id="storm-banner"></div>
+
+<div id="alt-tape">
+  <span class="hud-label">ALT</span>
+  <span id="alt-value">007m</span>
+  <span id="alt-layer">DECK</span>
+</div>
+
+<div id="touch-ui">
+  <div id="touch-top">
+    <button id="tb-cam" class="tbtn mini" type="button">CAM</button>
+    <button id="tb-pause" class="tbtn mini" type="button">II</button>
+  </div>
+  <div id="joy-zone"><div id="joy-knob"></div></div>
+  <div id="touch-btns">
+    <div class="touch-row">
+      <button id="tb-fire" class="tbtn fire" type="button">FIRE</button>
+      <button id="tb-boost" class="tbtn boost" type="button">BOOST</button>
+    </div>
+  </div>
+</div>
+
+<div id="hud">
+  <div class="hud-group">
+    <div class="hud-row">
+      <span id="score">0</span>
+      <span id="combo">x1</span>
+    </div>
+    <span id="sector-tag">HARBOR IGNITION</span>
+  </div>
+  <div class="hud-group" style="align-items: flex-end;">
+    <span class="dim"><span class="hud-label">BEST</span> <span id="best">—</span></span>
+    <span class="dim hud-label" id="kills-readout">SPLASH 0 · GATES 0</span>
+  </div>
+</div>
+
+<div id="hud-bottom">
+  <div class="hud-group">
+    <span class="hud-label">HULL</span>
+    <div class="bar-wrap"><div id="hull-fill" class="bar-fill"></div></div>
+    <span class="hud-label" style="margin-top:4px;">AFTERBURNER</span>
+    <div class="bar-wrap"><div id="boost-fill" class="bar-fill"></div></div>
+  </div>
+  <div class="hud-group" style="align-items: flex-end;">
+    <span id="speed-readout">MACH 0.9</span>
+    <span class="hud-label dim" id="cam-readout">CHASE · C CAM</span>
+  </div>
+</div>
+
+<div id="title" class="screen show"><div>
+  <h1>CRYO VIPER</h1>
+  <p>Thread glacial canyons, shatter storm drones, and ignite the neon harbor.</p>
+  <p><span class="key">WASD / Arrows</span> fly · <span class="key">Space</span> cannons · <span class="key">Shift</span> afterburner · <span class="key">C</span> camera</p>
+  <p class="dim">Space to launch · ? for controls</p>
+</div></div>
+
+<div id="paused" class="screen"><div>
+  <h1>PAUSED</h1>
+  <p>Press <span class="key">Esc</span> to resume</p>
+  <p class="leave">Press <span class="key">Q</span> to go back to Game Vibes</p>
+</div></div>
+
+<div id="over" class="screen"><div>
+  <h1 id="over-title">AIRFRAME LOST</h1>
+  <p id="over-detail"></p>
+  <p id="over-best" class="key"></p>
+  <p>Press <span class="key">Space</span> to scramble again</p>
+</div></div>
+
+<div id="help" class="screen"><div>
+  <h1>FLIGHT CONTROLS</h1>
+  <table>
+    <tr><td class="key">WASD / Arrows</td><td>Pitch, bank &amp; strafe</td></tr>
+    <tr><td class="key">Space</td><td>Fire twin nose cannons</td></tr>
+    <tr><td class="key">Shift / F</td><td>Afterburner boost (shock diamonds)</td></tr>
+    <tr><td class="key">C</td><td>Cycle camera (Chase / Tail / Cockpit)</td></tr>
+    <tr><td class="key">Esc / P</td><td>Pause, resume, back to all games</td></tr>
+    <tr><td class="key">M</td><td>Sound on or off</td></tr>
+    <tr><td class="key">?</td><td>This help</td></tr>
+  </table>
+  <p class="dim">Press any key to close</p>
+</div></div>
+
+<script type="module">
+
+// =============================================================================
+// SETTINGS — change these.
+// NAME namespaces saved data. PALETTE is the desktop's theme, which Game Vibes hands the game
+// as it opens; the colours written here only stand in without one, so leave them and take
+// every colour in the game from PALETTE.
+// =============================================================================
+const NAME = 'cryo-viper';
+const PALETTE = themed({
+  mode: 'dark',
+  background: '#1a1b26', foreground: '#a9b1d6', accent: '#7aa2f7', muted: '#414868',
+  red: '#f7768e', green: '#9ece6a', yellow: '#e0af68', blue: '#7aa2f7', magenta: '#ad8ee6', cyan: '#449dab', orange: '#eb927b',
+});
+const BEST_IS = 'higher';                 // 'lower' for times and move counts: then only a won round can set it
+const formatScore = value => Math.floor(value).toLocaleString();
+const KEY_REPEAT = false;                 // true: a held move key repeats, for cursors on boards and cards
+
+// =============================================================================
+// THE FRAME, PART ONE: what the game builds on. Keep it; change only ACTIONS, the camera,
+// the lights and the fog. The game may use: renderer, scene, camera, sun, fitCamera, saved,
+// FIXED_SEED, random, isHeld, wasPressed, pointer, wasClicked, pick, pickPlane, sound, noise,
+// score, best, state, shake, $. Names starting with _ are the frame's alone.
+// =============================================================================
+
+// omarchy-games-vibes-launch opens the game as index.html#palette=<the current theme as JSON>, and
+// `omarchy agent look page --theme` does the same for another theme. #seed=1 replays the same round.
+function launchParam(name) {
+  return new URLSearchParams(location.hash.slice(1)).get(name);
+}
+
+function themed(fallback) {
+  let current = {};
+  try { current = JSON.parse(launchParam('palette') ?? '{}'); } catch {}
+  const palette = { ...fallback };
+  for (const key of Object.keys(fallback)) {
+    const value = current[key];
+    if (key === 'mode' ? value === 'light' || value === 'dark' : /^#[0-9a-f]{6}$/i.test(value ?? '')) palette[key] = value;
+  }
+  return palette;
+}
+
+for (const [key, value] of Object.entries(PALETTE)) document.documentElement.style.setProperty(`--${key}`, value);
+
+// Saved data. Storage can fail or hold junk; the game must still run.
+const saved = {
+  get(key, fallback) { try { const v = JSON.parse(localStorage.getItem(`omarchy-game:${NAME}:${key}`)); return v ?? fallback; } catch { return fallback; } },
+  set(key, value) { try { localStorage.setItem(`omarchy-game:${NAME}:${key}`, JSON.stringify(value)); } catch {} },
+  remove(key) { try { localStorage.removeItem(`omarchy-game:${NAME}:${key}`); } catch {} },
+};
+
+// Seeded randomness, so #seed=1 plays the same round on every run.
+const FIXED_SEED = launchParam('seed') !== null;
+let _seed = Number(launchParam('seed') ?? Date.now()) >>> 0;
+function random() {
+  _seed = (_seed + 0x6d2b79f5) >>> 0;
+  let t = Math.imul(_seed ^ (_seed >>> 15), _seed | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+
+// Without WebGL nothing can draw, so say so in the window rather than show a title screen that never starts.
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+} catch (error) {
+  for (const screen of document.querySelectorAll('.screen, #hud')) screen.remove();
+  document.body.insertAdjacentHTML('beforeend', '<div class="screen show"><div><h1>NO 3D</h1><p>This game needs WebGL, and the browser could not start it on this computer.</p><p class="dim"></p></div></div>');
+  document.querySelector('.screen .dim').textContent = error.message;
+  throw error;
+}
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = PALETTE.mode === 'light' ? 0.98 : 1.08;
+renderer.localClippingEnabled = true;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(PALETTE.background);
+scene.fog = new THREE.FogExp2(PALETTE.background, PALETTE.mode === 'light' ? 0.0026 : 0.003);
+
+const camera = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.25, 860);
+
+// Lit this way, a MeshStandardMaterial shows close to its PALETTE colour in dark and light themes alike.
+const _light = PALETTE.mode === 'light';
+const hemiLight = new THREE.HemisphereLight(
+  new THREE.Color(PALETTE.foreground).lerp(new THREE.Color('#ffffff'), _light ? 0.8 : 0.35),
+  new THREE.Color(PALETTE.background).lerp(new THREE.Color(PALETTE.cyan), 0.25),
+  _light ? 0.95 : 0.82
+);
+scene.add(hemiLight);
+const sun = new THREE.DirectionalLight('#ffffff', _light ? 1.55 : 1.4);
+sun.position.set(28, 56, 32);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 5, far: 160 });
+sun.shadow.bias = -0.0005;
+scene.add(sun);
+// Cool chase-side key/fill so the hard-surface dorsal panels, louvers & stencil gleam clearly!
+const chaseKeyLight = new THREE.DirectionalLight(
+  new THREE.Color(PALETTE.foreground).lerp(new THREE.Color(PALETTE.cyan), 0.35),
+  _light ? 0.65 : 1.25
+);
+chaseKeyLight.position.set(-10, 18, 28);
+scene.add(chaseKeyLight);
+
+// Aim the camera down at a width × depth area around target, tilted from the horizontal, and back it
+// off until all four corners of the area are inside the window with a margin. Call it from resized().
+function fitCamera(width, depth, { tilt = 0.9, target = [0, 0, 0], margin = 0.9 } = {}) {
+  const corners = [[-1, -1], [1, -1], [-1, 1], [1, 1]].map(([x, z]) => new THREE.Vector3(target[0] + x * width / 2, target[1], target[2] + z * depth / 2));
+  const place = distance => {
+    camera.position.set(target[0], target[1] + distance * Math.sin(tilt), target[2] + distance * Math.cos(tilt));
+    camera.lookAt(...target);
+    camera.updateMatrixWorld();
+  };
+  const fits = () => corners.every(corner => {
+    if (corner.clone().applyMatrix4(camera.matrixWorldInverse).z >= 0) return false;   // behind the camera
+    const p = corner.clone().project(camera);
+    return Math.abs(p.x) <= margin && Math.abs(p.y) <= margin;
+  });
+  let near = 0.5, far = 1000;
+  for (let i = 0; i < 40; i++) {
+    const distance = (near + far) / 2;
+    place(distance);
+    if (fits()) far = distance; else near = distance;
+  }
+  place(far);
+}
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  if (typeof resized === 'function') resized();
+});
+
+// Keys. isHeld() is what is down now. wasPressed() is what went down since it was last asked: once per
+// frame for the screens, and once per simulation step inside update(), so a press is never lost or doubled.
+const ACTIONS = {
+  left: ['ArrowLeft', 'KeyA'], right: ['ArrowRight', 'KeyD'], up: ['ArrowUp', 'KeyW'], down: ['ArrowDown', 'KeyS'],
+  action: ['Space', 'Enter'], boost: ['ShiftLeft', 'ShiftRight', 'KeyF'], cam: ['KeyC'],
+  pause: ['Escape', 'KeyP'], leave: ['KeyQ'], mute: ['KeyM'], help: ['Slash'],
+};
+const _held = new Set(), _pressed = new Set(), _stepPressed = new Set();
+let _inStep = false;
+const isHeld = action => ACTIONS[action].some(code => _held.has(code));
+const wasPressed = action => ACTIONS[action].some(code => (_inStep ? _stepPressed : _pressed).has(code));
+addEventListener('keydown', event => {
+  if (Object.values(ACTIONS).flat().includes(event.code)) event.preventDefault();
+  const moving = ['left', 'right', 'up', 'down'].some(action => ACTIONS[action].includes(event.code));
+  if (!event.repeat || (KEY_REPEAT && moving)) { _pressed.add(event.code); _stepPressed.add(event.code); }
+  _held.add(event.code);
+  _unlockSound();
+});
+addEventListener('keyup', event => _held.delete(event.code));
+addEventListener('blur', () => _held.clear());
+
+// The mouse, for games that want it. pointer.x/y run -1..1 across the window; wasClicked(button) works
+// like wasPressed (0 left, 1 middle, 2 right); pick(objects) is the nearest hit under the pointer, or null.
+const pointer = new THREE.Vector2(), _clicks = new Set(), _stepClicks = new Set(), _raycaster = new THREE.Raycaster();
+const wasClicked = (button = 0) => (_inStep ? _stepClicks : _clicks).has(button);
+renderer.domElement.addEventListener('pointermove', event => pointer.set(event.clientX / innerWidth * 2 - 1, -(event.clientY / innerHeight) * 2 + 1));
+renderer.domElement.addEventListener('pointerdown', event => { _clicks.add(event.button); _stepClicks.add(event.button); _unlockSound(); });
+renderer.domElement.addEventListener('contextmenu', event => event.preventDefault());
+document.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); });  // a clicked button must not keep focus for Space
+function pick(objects) {
+  _raycaster.setFromCamera(pointer, camera);
+  return _raycaster.intersectObjects(objects, true)[0] ?? null;
+}
+function pickPlane(y = 0) {
+  _raycaster.setFromCamera(pointer, camera);
+  return _raycaster.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -y), new THREE.Vector3());
+}
+
+// Sound, synthesized so the game stays one file. Browsers allow it only after a key press or click.
+let _audio = null, _muted = saved.get('muted', false);
+function _unlockSound() {
+  try { _audio ??= new AudioContext(); _audio.resume(); } catch {}
+}
+function sound(freq = 440, seconds = 0.1, type = 'square', slideTo = freq, volume = 0.15) {
+  if (_muted || _audio?.state !== 'running') return;
+  const t = _audio.currentTime, osc = _audio.createOscillator(), gain = _audio.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, t);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(1, slideTo), t + seconds);
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  osc.connect(gain).connect(_audio.destination);
+  osc.start(t);
+  osc.stop(t + seconds);
+}
+// Noise for knocks, thuds, explosions and mechanical clicks: lower `tone` sounds duller.
+function noise(seconds = 0.15, volume = 0.2, tone = 2000) {
+  if (_muted || _audio?.state !== 'running') return;
+  const t = _audio.currentTime, buffer = _audio.createBuffer(1, Math.ceil(_audio.sampleRate * seconds), _audio.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  const source = _audio.createBufferSource(), filter = _audio.createBiquadFilter(), gain = _audio.createGain();
+  source.buffer = buffer;
+  filter.type = 'lowpass';
+  filter.frequency.value = tone;
+  gain.gain.setValueAtTime(volume, t);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+  source.connect(filter).connect(gain).connect(_audio.destination);
+  source.start(t);
+}
+
+const $ = id => document.getElementById(id);
+let state = 'title', score = 0, best = saved.get('best', null), shake = 0;
+let _helpFrom = 'title';
+
+// =============================================================================
+// THE GAME — CRYO VIPER
+// Hard-surface stealth jet, displaced subsurface glacier cliffs, GPU blizzard
+// particles, shock-diamond afterburner shader, sequential neon harbor emissive
+// maps, real planar water reflections, volumetric storm clouds, branching
+// lightning, and layered camera shake.
+// =============================================================================
+
+const WATER_Y = 0;
+const CHANNEL_HALF = 21;
+const FLY_X_LOW = 19.5;
+const FLY_X_HIGH = 74.0;
+const FLY_Y_MIN = 3.4;
+const FLY_Y_MAX = 165.0;
+const CLOUD_DECK_LOW = 66;
+const CLOUD_DECK_HIGH = 108;
+const CHUNK_LEN = 64;
+const CHUNK_COUNT = 8;
+const TOTAL_LEN = CHUNK_LEN * CHUNK_COUNT;
+const FAR_Z = -410;
+const NEAR_Z = 68;
+const MAX_HULL = 100;
+
+// Theme-derived palette helper: every colour comes from PALETTE or is mixed toward white/black.
+const C_BG = new THREE.Color(PALETTE.background);
+const C_FG = new THREE.Color(PALETTE.foreground);
+const C_ACCENT = new THREE.Color(PALETTE.accent);
+const C_MUTED = new THREE.Color(PALETTE.muted);
+const C_CYAN = new THREE.Color(PALETTE.cyan);
+const C_BLUE = new THREE.Color(PALETTE.blue);
+const C_MAGENTA = new THREE.Color(PALETTE.magenta);
+const C_RED = new THREE.Color(PALETTE.red);
+const C_YELLOW = new THREE.Color(PALETTE.yellow);
+const C_ORANGE = new THREE.Color(PALETTE.orange);
+const C_GREEN = new THREE.Color(PALETTE.green);
+const C_WHITE = new THREE.Color('#ffffff');
+const C_BLACK = new THREE.Color('#000000');
+const mix = (a, b, t) => a.clone().lerp(b, t);
+
+// Global rendering / post / reflection systems
+let composer = null, bloomPass = null, reflectionRT = null, mirrorCamera = null, waterClipPlane = null;
+let waterMesh = null, waterMat = null, skyDome = null, skyMat = null;
+let blizzardPoints = null, blizzardMat = null;
+let sprayPoints = null, sprayMat = null;
+let jetGroup = null, jetBodyPivot = null, jetInnerCockpit = null, cockpitFrameGroup = null;
+let nozzleLeftPetals = [], nozzleRightPetals = [];
+let stabLeft = null, stabRight = null, rudderLeft = null, rudderRight = null;
+let afterburnerMats = [], burnerLight = null, noseLight = null, stormFillLight = null, rimLight = null;
+let harborChunks = [], glacierChunks = [], cloudPuffs = [], cityChunks = [], iceFloorChunks = [], trafficStreams = [];
+let harborEmissiveMats = [], craneBeacons = [], lighthouseBeams = [];
+let glacierMats = [], lightningBolts = [];
+let touchJoyX = 0, touchJoyY = 0, touchFire = false, touchBoost = false;
+let gates = [], drones = [], iceSpires = [], mines = [], projectiles = [], enemyBolts = [];
+let burstPoints = null, burstData = null;
+
+// Dynamic gameplay state
+let px = 0, py = 7.5, pvx = 0, pvy = 0;
+let bankAngle = 0, pitchAngle = 0;
+let hull = MAX_HULL, boost = 100, isBoosting = false;
+let speed = 56, distance = 0, combo = 1, comboTimer = 0;
+let kills = 0, gatesCleared = 0, invulnTimer = 0, fireCooldown = 0;
+let hitFlash = 0, hitstop = 0, rollShake = 0, fovKick = 0, thunderShake = 0;
+let camMode = 0; // 0 chase, 1 tail close-up, 2 cockpit
+const CAM_NAMES = ['CHASE', 'TAIL', 'COCKPIT'];
+let simTime = 0, stormIntensity = 0.2, sectorIdx = 0;
+let harborPowerWave = -20; // sweeps forward turning the harbor ON sequentially
+let lastSectorIdx = -1;
+let spawnGateTimer = 0, spawnDroneTimer = 0, spawnHazardTimer = 0;
+let lightningCooldown = 2.6, lightningFlash = 0, lightningFlashX = 0, lightningFlashZ = -180;
+let nextBoltIdx = 0;
+let jetEngineNode = null, jetEngineGain = null, jetEngineFilter = null;
+let burnerGain = null, windGain = null;
+
+// Reusable scratch vectors (zero allocations in frame loop)
+const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3();
+const _camTarget = new THREE.Vector3(), _camDesired = new THREE.Vector3();
+const _mirrorTarget = new THREE.Vector3();
+const _dummy = new THREE.Object3D();
+
+// -----------------------------------------------------------------------------
+// PROCEDURAL PBR & EMISSIVE CANVAS TEXTURES
+// -----------------------------------------------------------------------------
+function makeJetPanelTextures() {
+  const size = 512;
+  const c = document.createElement('canvas'); c.width = c.height = size;
+  const ctx = c.getContext('2d');
+  const b = document.createElement('canvas'); b.width = b.height = size;
+  const btx = b.getContext('2d');
+
+  const baseHex = _light
+    ? '#' + mix(C_MUTED, C_FG, 0.22).getHexString()
+    : '#' + mix(C_MUTED, C_BG, 0.35).getHexString();
+  const darkHex = _light
+    ? '#' + mix(C_MUTED, C_BLACK, 0.28).getHexString()
+    : '#' + mix(C_BG, C_BLACK, 0.45).getHexString();
+  const accentHex = '#' + C_ACCENT.getHexString();
+  const hiHex = '#' + mix(C_FG, C_WHITE, 0.35).getHexString();
+
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, size, size);
+  btx.fillStyle = '#808080';
+  btx.fillRect(0, 0, size, size);
+
+  // Subtle metallic panel shade variation
+  for (let gy = 0; gy < 8; gy++) {
+    for (let gx = 0; gx < 8; gx++) {
+      const n = random();
+      ctx.fillStyle = n > 0.5 ? `rgba(255,255,255,${0.03 + n * 0.04})` : `rgba(0,0,0,${0.05 + n * 0.06})`;
+      ctx.fillRect(gx * 64, gy * 64, 64, 64);
+      const bv = Math.floor(118 + (n - 0.5) * 28);
+      btx.fillStyle = `rgb(${bv},${bv},${bv})`;
+      btx.fillRect(gx * 64 + 2, gy * 64 + 2, 60, 60);
+    }
+  }
+
+  // Crisp recessed panel seams
+  ctx.strokeStyle = darkHex;
+  ctx.lineWidth = 2;
+  btx.strokeStyle = '#202020';
+  btx.lineWidth = 3;
+  for (let i = 0; i <= 512; i += 64) {
+    ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, size); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(size, i); ctx.stroke();
+    btx.beginPath(); btx.moveTo(i, 0); btx.lineTo(i, size); btx.stroke();
+    btx.beginPath(); btx.moveTo(0, i); btx.lineTo(size, i); btx.stroke();
+  }
+  // Diagonal stealth sawtooth panels
+  ctx.lineWidth = 1.6;
+  for (let y = 32; y < 512; y += 128) {
+    ctx.beginPath();
+    btx.beginPath();
+    for (let x = 0; x <= 512; x += 64) {
+      const py = y + ((x / 64) % 2 ? 18 : -18);
+      if (x === 0) { ctx.moveTo(x, py); btx.moveTo(x, py); }
+      else { ctx.lineTo(x, py); btx.lineTo(x, py); }
+    }
+    ctx.stroke(); btx.stroke();
+  }
+
+  // Rivets along panel edges
+  ctx.fillStyle = darkHex;
+  btx.fillStyle = '#383838';
+  for (let i = 0; i < 512; i += 64) {
+    for (let r = 8; r < 512; r += 16) {
+      ctx.fillRect(i + 4, r, 2, 2);
+      ctx.fillRect(r, i + 4, 2, 2);
+      btx.fillRect(i + 4, r, 2, 2);
+      btx.fillRect(r, i + 4, 2, 2);
+    }
+  }
+
+  // Louver vent slats in two bays
+  for (const [vx, vy] of [[140, 140], [312, 140]]) {
+    ctx.fillStyle = darkHex;
+    ctx.fillRect(vx, vy, 60, 76);
+    btx.fillStyle = '#101010';
+    btx.fillRect(vx, vy, 60, 76);
+    for (let s = 0; s < 6; s++) {
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(vx + 4, vy + 6 + s * 11, 52, 6);
+      btx.fillStyle = '#d0d0d0';
+      btx.fillRect(vx + 4, vy + 6 + s * 11, 52, 5);
+    }
+  }
+
+  // Accent squadron stripes & stencil marks
+  ctx.fillStyle = accentHex;
+  ctx.fillRect(0, 294, size, 12);
+  ctx.fillStyle = hiHex;
+  ctx.fillRect(0, 310, size, 4);
+  ctx.font = 'bold 34px ui-monospace, monospace';
+  ctx.fillStyle = hiHex;
+  ctx.fillText('07', 22, 420);
+  ctx.font = 'bold 12px ui-monospace, monospace';
+  ctx.fillText('NO STEP', 210, 405);
+  ctx.fillText('INTAKE', 360, 405);
+
+  const map = new THREE.CanvasTexture(c);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  const bumpMap = new THREE.CanvasTexture(b);
+  bumpMap.wrapS = bumpMap.wrapT = THREE.RepeatWrapping;
+  return { map, bumpMap };
+}
+
+function makeHarborBuildingTextures(variant) {
+  const w = 256, h = 512;
+  const dc = document.createElement('canvas'); dc.width = w; dc.height = h;
+  const dtx = dc.getContext('2d');
+  const ec = document.createElement('canvas'); ec.width = w; ec.height = h;
+  const etx = ec.getContext('2d');
+
+  const wallBase = _light ? mix(C_MUTED, C_FG, 0.35) : mix(C_BG, C_MUTED, 0.42);
+  const wallDark = _light ? mix(C_MUTED, C_BLACK, 0.2) : mix(C_BG, C_BLACK, 0.52);
+  dtx.fillStyle = '#' + wallBase.getHexString();
+  dtx.fillRect(0, 0, w, h);
+  etx.fillStyle = '#000000';
+  etx.fillRect(0, 0, w, h);
+
+  // Structural concrete ribs
+  dtx.fillStyle = '#' + wallDark.getHexString();
+  for (let x = 0; x < w; x += 32) dtx.fillRect(x, 0, 5, h);
+  for (let y = 0; y < h; y += 64) dtx.fillRect(0, y, w, 6);
+
+  const palettes = [
+    [C_CYAN, C_ACCENT, C_YELLOW],
+    [C_MAGENTA, C_CYAN, C_ORANGE],
+    [C_ORANGE, C_YELLOW, C_CYAN],
+  ];
+  const cols = palettes[variant % palettes.length];
+  const litColorA = '#' + mix(cols[0], C_WHITE, 0.22).getHexString();
+  const litColorB = '#' + mix(cols[1], C_WHITE, 0.15).getHexString();
+  const litColorC = '#' + mix(cols[2], C_WHITE, 0.28).getHexString();
+
+  // Dense skyscraper emissive window grid
+  for (let gy = 14; gy < h - 18; gy += 16) {
+    const floorBand = (gy / 16 | 0) % 11 === 0;
+    for (let gx = 10; gx < w - 10; gx += 16) {
+      const r = random();
+      if (floorBand && r > 0.25) {
+        const col = r > 0.65 ? litColorA : litColorB;
+        etx.fillStyle = col;
+        etx.fillRect(gx, gy + 2, 12, 8);
+        dtx.fillStyle = col;
+        dtx.fillRect(gx, gy + 2, 12, 8);
+      } else if (r > 0.56) {
+        const col = r > 0.9 ? litColorC : (r > 0.72 ? litColorA : litColorB);
+        etx.fillStyle = col;
+        etx.fillRect(gx + 1, gy + 1, 10, 9);
+        dtx.fillStyle = col;
+        dtx.fillRect(gx + 1, gy + 1, 10, 9);
+      } else {
+        dtx.fillStyle = '#' + wallDark.getHexString();
+        dtx.fillRect(gx + 1, gy + 1, 10, 9);
+      }
+    }
+  }
+
+  // Tall glowing vertical harbor neon signage strips (geometric glyphs — no font box risk!)
+  if (variant % 2 === 0 || random() > 0.35) {
+    const sx = variant % 2 === 0 ? 18 : w - 58;
+    const signCol = '#' + cols[variant % 3].getHexString();
+    const glowHi = '#' + mix(cols[variant % 3], C_WHITE, 0.45).getHexString();
+    etx.fillStyle = signCol;
+    etx.fillRect(sx, 72, 34, 290);
+    dtx.fillStyle = signCol;
+    dtx.fillRect(sx, 72, 34, 290);
+    etx.fillStyle = '#08080c';
+    etx.fillRect(sx + 4, 76, 26, 282);
+    // Crisp abstract cyber-glyph bars
+    etx.fillStyle = glowHi;
+    for (let gy = 92; gy < 340; gy += 36) {
+      const k = Math.floor(random() * 3);
+      etx.fillRect(sx + 8, gy, 18, 4);
+      if (k === 0) { etx.fillRect(sx + 8, gy + 8, 18, 4); etx.fillRect(sx + 15, gy, 4, 22); }
+      else if (k === 1) { etx.fillRect(sx + 8, gy + 12, 18, 4); etx.fillRect(sx + 8, gy, 4, 22); etx.fillRect(sx + 22, gy, 4, 22); }
+      else { etx.fillRect(sx + 11, gy + 9, 12, 4); etx.fillRect(sx + 8, gy + 18, 18, 4); etx.fillRect(sx + 22, gy, 4, 18); }
+    }
+  }
+
+  // Roof aviation band
+  etx.fillStyle = '#' + cols[0].getHexString();
+  etx.fillRect(0, 0, w, 10);
+  dtx.fillStyle = '#' + cols[0].getHexString();
+  dtx.fillRect(0, 0, w, 10);
+
+  const map = new THREE.CanvasTexture(dc);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const emissiveMap = new THREE.CanvasTexture(ec);
+  emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  return { map, emissiveMap };
+}
+
+function makeHazardTexture() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 64;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#' + mix(C_ORANGE, C_YELLOW, 0.35).getHexString();
+  ctx.fillRect(0, 0, 256, 64);
+  ctx.fillStyle = '#' + mix(C_BG, C_BLACK, 0.55).getHexString();
+  for (let x = -64; x < 320; x += 32) {
+    ctx.beginPath();
+    ctx.moveTo(x, 64); ctx.lineTo(x + 16, 64); ctx.lineTo(x + 48, 0); ctx.lineTo(x + 32, 0);
+    ctx.closePath(); ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  return tex;
+}
+
+function makeCockpitMFDTexture() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#040a12';
+  ctx.fillRect(0, 0, 256, 128);
+  const acc = '#' + C_CYAN.getHexString();
+  const hi = '#' + C_ACCENT.getHexString();
+  const warn = '#' + C_ORANGE.getHexString();
+  ctx.strokeStyle = acc; ctx.lineWidth = 2;
+  ctx.strokeRect(8, 8, 72, 112); ctx.strokeRect(92, 8, 72, 112); ctx.strokeRect(176, 8, 72, 112);
+  // Artificial horizon
+  ctx.beginPath(); ctx.arc(128, 64, 24, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(98, 64); ctx.lineTo(158, 64); ctx.stroke();
+  // Radar sweeps
+  ctx.beginPath(); ctx.arc(44, 64, 26, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = hi; ctx.fillRect(36, 48, 4, 4); ctx.fillRect(54, 70, 4, 4);
+  // Engine bars
+  ctx.fillStyle = warn;
+  ctx.fillRect(190, 34, 16, 70);
+  ctx.fillRect(218, 28, 16, 76);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+// -----------------------------------------------------------------------------
+// HARD-SURFACE FIGHTER JET
+// -----------------------------------------------------------------------------
+function buildFighterJet() {
+  jetGroup = new THREE.Group();
+  jetBodyPivot = new THREE.Group();
+  jetGroup.add(jetBodyPivot);
+
+  const { map: panelMap, bumpMap: panelBump } = makeJetPanelTextures();
+  const hullColor = _light ? mix(C_MUTED, C_FG, 0.25) : mix(C_FG, C_MUTED, 0.28);
+  const hullMat = new THREE.MeshStandardMaterial({
+    color: hullColor,
+    map: panelMap,
+    bumpMap: panelBump,
+    bumpScale: 0.1,
+    metalness: _light ? 0.45 : 0.56,
+    roughness: _light ? 0.36 : 0.32,
+  });
+  const trimMat = new THREE.MeshStandardMaterial({
+    color: mix(C_BG, C_MUTED, _light ? 0.55 : 0.25),
+    metalness: 0.85,
+    roughness: 0.26,
+  });
+  const accentMat = new THREE.MeshStandardMaterial({
+    color: C_ACCENT,
+    emissive: C_ACCENT,
+    emissiveIntensity: _light ? 0.15 : 0.85,
+    roughness: 0.3,
+  });
+  const titaniumMat = new THREE.MeshStandardMaterial({
+    color: mix(C_MUTED, C_BLACK, 0.35),
+    metalness: 0.92,
+    roughness: 0.22,
+  });
+  const canopyGlassMat = new THREE.MeshPhysicalMaterial({
+    color: mix(C_CYAN, C_YELLOW, _light ? 0.15 : 0.28),
+    metalness: 0.25,
+    roughness: 0.06,
+    transparent: true,
+    opacity: _light ? 0.55 : 0.42,
+    envMapIntensity: 1.5,
+  });
+
+  // Main chined stealth fuselage (extruded swept side profile + nose cone)
+  const fuseShape = new THREE.Shape();
+  fuseShape.moveTo(-1.05, 0);
+  fuseShape.lineTo(-0.78, 0.34);
+  fuseShape.lineTo(-0.28, 0.48);
+  fuseShape.lineTo(0.28, 0.48);
+  fuseShape.lineTo(0.78, 0.34);
+  fuseShape.lineTo(1.05, 0);
+  fuseShape.lineTo(0.86, -0.26);
+  fuseShape.lineTo(-0.86, -0.26);
+  fuseShape.closePath();
+  const fuseGeo = new THREE.ExtrudeGeometry(fuseShape, { depth: 4.3, bevelEnabled: true, bevelThickness: 0.16, bevelSize: 0.1, bevelSegments: 2 });
+  fuseGeo.translate(0, 0, -2.0);
+  const fuselage = new THREE.Mesh(fuseGeo, hullMat);
+  fuselage.castShadow = true;
+  fuselage.receiveShadow = true;
+  jetBodyPivot.add(fuselage);
+
+  // Sculpted stealth nose cone + radar radome tip
+  const noseGeo = new THREE.ConeGeometry(0.92, 3.05, 6);
+  noseGeo.rotateX(-Math.PI / 2);
+  noseGeo.scale(1.12, 0.52, 1.0);
+  const nose = new THREE.Mesh(noseGeo, hullMat);
+  nose.position.set(0, 0.06, -3.45);
+  nose.castShadow = true;
+  jetBodyPivot.add(nose);
+
+  const radome = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.72, 8).rotateX(-Math.PI / 2), trimMat);
+  radome.position.set(0, 0.05, -5.05);
+  jetBodyPivot.add(radome);
+
+  // Pitot sensor mast
+  const pitot = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.03, 0.65, 6).rotateX(-Math.PI / 2), titaniumMat);
+  pitot.position.set(0, 0.05, -5.6);
+  jetBodyPivot.add(pitot);
+
+  // Dorsal spine fairing + raised panel armor plates
+  const spineGeo = new THREE.BoxGeometry(0.76, 0.34, 3.2);
+  const spine = new THREE.Mesh(spineGeo, hullMat);
+  spine.position.set(0, 0.52, 0.35);
+  spine.castShadow = true;
+  jetBodyPivot.add(spine);
+
+  // Hard-surface dorsal vents / angled louver slats (real 3D geometry!)
+  const ventHousing = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.14, 1.15), trimMat);
+  ventHousing.position.set(0, 0.64, 0.45);
+  jetBodyPivot.add(ventHousing);
+  for (let i = 0; i < 6; i++) {
+    const slat = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.035, 0.11), titaniumMat);
+    slat.position.set(0, 0.71, -0.02 + i * 0.18);
+    slat.rotation.x = 0.42;
+    jetBodyPivot.add(slat);
+  }
+  // Twin side avionics cooling vents
+  for (const s of [-1, 1]) {
+    const sVent = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.22, 0.92), trimMat);
+    sVent.position.set(s * 0.96, 0.28, 0.55);
+    sVent.rotation.z = s * 0.32;
+    jetBodyPivot.add(sVent);
+    for (let i = 0; i < 4; i++) {
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.03, 0.12), titaniumMat);
+      fin.position.set(s * 1.04, 0.31, 0.22 + i * 0.22);
+      fin.rotation.y = s * -0.4;
+      jetBodyPivot.add(fin);
+    }
+    // Glowing dorsal strip accent
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 1.9), accentMat);
+    strip.position.set(s * 0.46, 0.67, 0.45);
+    jetBodyPivot.add(strip);
+  }
+
+  // Twin side air intakes with dark recessed ducts + diverter splitter plates
+  for (const s of [-1, 1]) {
+    const intakeOuter = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.48, 2.3), hullMat);
+    intakeOuter.position.set(s * 1.08, -0.02, -0.82);
+    intakeOuter.rotation.z = s * -0.2;
+    intakeOuter.rotation.y = s * 0.07;
+    intakeOuter.castShadow = true;
+    jetBodyPivot.add(intakeOuter);
+
+    const ductDark = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.34, 0.25), new THREE.MeshBasicMaterial({ color: '#030408' }));
+    ductDark.position.set(s * 1.08, -0.02, -1.94);
+    ductDark.rotation.z = s * -0.2;
+    jetBodyPivot.add(ductDark);
+
+    const splitter = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.5, 0.65), trimMat);
+    splitter.position.set(s * 0.72, -0.02, -1.86);
+    splitter.rotation.y = s * -0.18;
+    jetBodyPivot.add(splitter);
+
+    const intakeLip = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.07, 0.22), accentMat);
+    intakeLip.position.set(s * 1.08, 0.21, -1.92);
+    intakeLip.rotation.z = s * -0.2;
+    jetBodyPivot.add(intakeLip);
+  }
+
+  // REAL MODELED COCKPIT (recessed tub, ejection seat, pilot helmet, MFD console, HUD glass, canopy arches)
+  jetInnerCockpit = new THREE.Group();
+  jetInnerCockpit.position.set(0, 0.44, -1.55);
+  jetBodyPivot.add(jetInnerCockpit);
+
+  const tub = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.22, 1.85), trimMat);
+  tub.position.set(0, -0.04, 0.05);
+  jetInnerCockpit.add(tub);
+
+  const mfdTex = makeCockpitMFDTexture();
+  const mfdMat = new THREE.MeshBasicMaterial({ map: mfdTex });
+  const mfd = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.24), mfdMat);
+  mfd.position.set(0, 0.14, -0.62);
+  mfd.rotation.x = -0.35;
+  jetInnerCockpit.add(mfd);
+
+  // Holographic HUD combiner glass
+  const hudGlass = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.28, 0.2),
+    new THREE.MeshBasicMaterial({ color: C_CYAN, transparent: true, opacity: 0.42, side: THREE.DoubleSide })
+  );
+  hudGlass.position.set(0, 0.34, -0.58);
+  hudGlass.rotation.x = 0.25;
+  jetInnerCockpit.add(hudGlass);
+
+  // Ejection seat + headrest + pilot helmet
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.46, 0.14), trimMat);
+  seat.position.set(0, 0.18, 0.28);
+  seat.rotation.x = -0.22;
+  jetInnerCockpit.add(seat);
+  const headrest = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.18, 0.12), accentMat);
+  headrest.position.set(0, 0.44, 0.36);
+  jetInnerCockpit.add(headrest);
+  const helmet = new THREE.Mesh(
+    new THREE.SphereGeometry(0.145, 12, 10),
+    new THREE.MeshStandardMaterial({ color: C_FG, metalness: 0.3, roughness: 0.25 })
+  );
+  helmet.position.set(0, 0.34, 0.08);
+  jetInnerCockpit.add(helmet);
+  const visor = new THREE.Mesh(
+    new THREE.SphereGeometry(0.148, 12, 8, 0, Math.PI, 0.35, 0.7),
+    new THREE.MeshStandardMaterial({ color: C_ORANGE, emissive: C_ORANGE, emissiveIntensity: _light ? 0.1 : 0.4, metalness: 0.9, roughness: 0.05 })
+  );
+  visor.rotation.y = Math.PI;
+  visor.position.set(0, 0.34, 0.075);
+  jetInnerCockpit.add(visor);
+
+  // Tinted bubble canopy + beveled structural canopy arches
+  const canopyGeo = new THREE.SphereGeometry(0.5, 16, 12, 0, Math.PI * 2, 0, Math.PI * 0.56);
+  canopyGeo.scale(0.86, 0.92, 2.35);
+  const canopy = new THREE.Mesh(canopyGeo, canopyGlassMat);
+  canopy.position.set(0, 0.44, -1.58);
+  jetBodyPivot.add(canopy);
+
+  for (const [az, sy] of [[-2.2, 0.34], [-1.72, 0.43], [-1.05, 0.4]]) {
+    const arch = new THREE.Mesh(new THREE.TorusGeometry(0.41, 0.032, 8, 16, Math.PI), titaniumMat);
+    arch.scale.set(0.96, sy / 0.41 * 1.08, 1.0);
+    arch.position.set(0, 0.44, az);
+    jetBodyPivot.add(arch);
+  }
+  const railGeo = new THREE.BoxGeometry(0.05, 0.06, 2.15);
+  for (const s of [-1, 1]) {
+    const rail = new THREE.Mesh(railGeo, titaniumMat);
+    rail.position.set(s * 0.41, 0.46, -1.56);
+    jetBodyPivot.add(rail);
+  }
+
+  // Swept cranked-arrow stealth wings + LERX + flaps + missile hardpoints
+  const buildWingShape = side => {
+    const sh = new THREE.Shape();
+    sh.moveTo(0, 1.65);
+    sh.lineTo(side * 0.92, 1.3);
+    sh.lineTo(side * 3.15, -0.58);
+    sh.lineTo(side * 3.05, -1.18);
+    sh.lineTo(side * 1.25, -0.92);
+    sh.lineTo(0, -1.12);
+    sh.closePath();
+    const g = new THREE.ExtrudeGeometry(sh, { depth: 0.1, bevelEnabled: true, bevelThickness: 0.035, bevelSize: 0.04, bevelSegments: 1 });
+    g.rotateX(-Math.PI / 2);
+    return g;
+  };
+  for (const s of [-1, 1]) {
+    const wing = new THREE.Mesh(buildWingShape(s), hullMat);
+    wing.position.set(s * 0.68, 0.04, 0.35);
+    wing.castShadow = true;
+    wing.receiveShadow = true;
+    jetBodyPivot.add(wing);
+
+    // Wingtip navigation strobe
+    const navCol = s < 0 ? C_RED : C_GREEN;
+    const nav = new THREE.Mesh(
+      new THREE.BoxGeometry(0.09, 0.08, 0.48),
+      new THREE.MeshBasicMaterial({ color: navCol })
+    );
+    nav.position.set(s * 3.74, 0.1, 1.22);
+    jetBodyPivot.add(nav);
+
+    // Leading edge accent stripe
+    const le = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.06, 2.2), accentMat);
+    le.position.set(s * 2.15, 0.12, 0.1);
+    le.rotation.y = s * 0.72;
+    jetBodyPivot.add(le);
+
+    // Underwing hardpoint pylon + slim air-to-air missile
+    const pylon = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.24, 0.95), trimMat);
+    pylon.position.set(s * 2.05, -0.1, 0.62);
+    jetBodyPivot.add(pylon);
+    const missileBody = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1.55, 8).rotateX(Math.PI / 2), hullMat);
+    missileBody.position.set(s * 2.05, -0.25, 0.48);
+    jetBodyPivot.add(missileBody);
+    const missileTip = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.24, 8).rotateX(-Math.PI / 2), accentMat);
+    missileTip.position.set(s * 2.05, -0.25, -0.4);
+    jetBodyPivot.add(missileTip);
+  }
+
+  // Twin canted vertical stabilizers with active rudders
+  const tailShape = new THREE.Shape();
+  tailShape.moveTo(0, 0);
+  tailShape.lineTo(-0.32, 0);
+  tailShape.lineTo(-1.05, 1.48);
+  tailShape.lineTo(-0.55, 1.56);
+  tailShape.lineTo(0.82, 0);
+  tailShape.closePath();
+  const tailGeo = new THREE.ExtrudeGeometry(tailShape, { depth: 0.07, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.025, bevelSegments: 1 });
+  tailGeo.rotateY(Math.PI / 2);
+
+  for (const s of [-1, 1]) {
+    const tailPivot = new THREE.Group();
+    tailPivot.position.set(s * 0.86, 0.34, 1.72);
+    tailPivot.rotation.z = s * -0.46;
+    const fin = new THREE.Mesh(tailGeo, hullMat);
+    fin.castShadow = true;
+    tailPivot.add(fin);
+    const finStripe = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.14, 0.8), accentMat);
+    finStripe.position.set(0.03, 1.15, 0.7);
+    tailPivot.add(finStripe);
+    const tipBeacon = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), new THREE.MeshBasicMaterial({ color: s < 0 ? C_RED : C_CYAN }));
+    tipBeacon.position.set(0.035, 1.54, 0.88);
+    tailPivot.add(tipBeacon);
+    jetBodyPivot.add(tailPivot);
+    if (s < 0) rudderLeft = tailPivot; else rudderRight = tailPivot;
+  }
+
+  // Twin articulated horizontal stabilators (actively pitch & roll!)
+  const stabGeo = new THREE.ExtrudeGeometry((() => {
+    const sh = new THREE.Shape();
+    sh.moveTo(0, 0.45); sh.lineTo(1.38, -0.25); sh.lineTo(1.26, -0.78); sh.lineTo(0, -0.58); sh.closePath();
+    return sh;
+  })(), { depth: 0.06, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 1 });
+  stabGeo.rotateX(-Math.PI / 2);
+  for (const s of [-1, 1]) {
+    const sp = new THREE.Group();
+    sp.position.set(s * 0.9, 0.02, 1.98);
+    const mesh = new THREE.Mesh(stabGeo, trimMat);
+    if (s < 0) mesh.scale.x = -1;
+    sp.add(mesh);
+    jetBodyPivot.add(sp);
+    if (s < 0) stabLeft = sp; else stabRight = sp;
+  }
+
+  // Twin engine nacelles + 12 overlapping articulated vectoring titanium nozzle petals each!
+  const nozzlePetalGeo = new THREE.BoxGeometry(0.14, 0.045, 0.62);
+  const abCoreMat = makeAfterburnerShader(true);
+  const abOuterMat = makeAfterburnerShader(false);
+  afterburnerMats = [abCoreMat, abOuterMat];
+
+  // Smoothly tapered aerodynamic plume shell + inner diamond-cone core (no hard circular lip!)
+  const makePlumeLathe = (baseR, len, segs) => {
+    const pts = [];
+    for (let i = 0; i <= segs; i++) {
+      const t = i / segs;
+      const r = baseR * Math.pow(1 - t, 1.38) * (1 + Math.sin(t * Math.PI) * 0.18);
+      pts.push(new THREE.Vector2(Math.max(0.003, r), t * len));
+    }
+    const g = new THREE.LatheGeometry(pts, 20);
+    g.rotateX(Math.PI / 2);
+    return g;
+  };
+  const outerPlumeGeo = makePlumeLathe(0.32, 5.4, 22);
+  const innerPlumeGeo = makePlumeLathe(0.21, 4.1, 20);
+
+  // Stacked glowing 3D Mach shock-diamond octahedron cones inside each exhaust!
+  const shockDiamondGeo = new THREE.OctahedronGeometry(0.145, 0);
+  shockDiamondGeo.scale(1.0, 1.0, 2.45);
+  const shockDiamondMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uColorCore: { value: mix(C_WHITE, C_CYAN, 0.08) },
+      uColorBoost: { value: mix(C_ORANGE, C_YELLOW, 0.35) },
+      uBoost: { value: 0 },
+    },
+    vertexShader: `varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = -mv.xyz; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `uniform vec3 uColorCore; uniform vec3 uColorBoost; uniform float uBoost; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(max(0.0, abs(dot(normalize(vN), normalize(vV)))), 1.15); vec3 c = mix(uColorCore, uColorBoost, uBoost * 0.32); gl_FragColor = vec4(c * (2.6 + uBoost * 1.4), f * 0.92); }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  afterburnerMats.push(shockDiamondMat);
+
+  for (const s of [-1, 1]) {
+    const eng = new THREE.Group();
+    eng.position.set(s * 0.56, 0.08, 2.28);
+    const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.44, 0.65, 14).rotateX(Math.PI / 2), trimMat);
+    eng.add(collar);
+
+    const petalArr = [];
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2;
+      const piv = new THREE.Group();
+      piv.position.set(Math.cos(ang) * 0.36, Math.sin(ang) * 0.36, 0.25);
+      piv.rotation.z = ang - Math.PI / 2;
+      const petal = new THREE.Mesh(nozzlePetalGeo, titaniumMat);
+      petal.position.z = 0.26;
+      piv.add(petal);
+      eng.add(piv);
+      petalArr.push(piv);
+    }
+    if (s < 0) nozzleLeftPetals = petalArr; else nozzleRightPetals = petalArr;
+
+    // Glowing burner ring inside nozzle throat
+    const throat = new THREE.Mesh(
+      new THREE.CircleGeometry(0.28, 16),
+      new THREE.MeshBasicMaterial({ color: mix(C_CYAN, C_WHITE, 0.6), side: THREE.DoubleSide })
+    );
+    throat.position.z = 0.32;
+    eng.add(throat);
+
+    // Shock-diamond afterburner shader plumes tucked right into the nozzle petals!
+    const outerPlume = new THREE.Mesh(outerPlumeGeo, abOuterMat);
+    outerPlume.position.z = 0.28;
+    outerPlume.name = 'plume';
+    eng.add(outerPlume);
+
+    const innerPlume = new THREE.Mesh(innerPlumeGeo, abCoreMat);
+    innerPlume.position.z = 0.26;
+    innerPlume.name = 'plume';
+    eng.add(innerPlume);
+
+    // 5 crisp nested shock diamonds down the center of each exhaust stream!
+    const diamonds = [];
+    for (let d = 0; d < 5; d++) {
+      const dm = new THREE.Mesh(shockDiamondGeo, shockDiamondMat);
+      dm.position.z = 0.68 + d * 0.64;
+      dm.scale.setScalar(1.0 - d * 0.14);
+      dm.userData = { baseZ: dm.position.z, baseScale: 1.0 - d * 0.14, idx: d };
+      eng.add(dm);
+      diamonds.push(dm);
+    }
+    eng.userData.diamonds = diamonds;
+    if (s < 0) jetBodyPivot.userData.leftEng = eng; else jetBodyPivot.userData.rightEng = eng;
+
+    jetBodyPivot.add(eng);
+  }
+
+  // Real illumination lights mounted on the jet (high intensity for physical units)
+  burnerLight = new THREE.PointLight(mix(C_CYAN, C_ORANGE, 0.35), 45, 24, 1.6);
+  burnerLight.position.set(0, 0.1, 4.4);
+  jetBodyPivot.add(burnerLight);
+
+  noseLight = new THREE.PointLight(mix(C_CYAN, C_WHITE, 0.45), 14, 22, 1.8);
+  noseLight.position.set(0, 0.3, -4.6);
+  jetBodyPivot.add(noseLight);
+
+  // Dedicated camera-visible cockpit canopy struts + HUD glass frame for Cockpit View!
+  cockpitFrameGroup = new THREE.Group();
+  cockpitFrameGroup.visible = false;
+  const cfMat = new THREE.MeshStandardMaterial({ color: mix(C_BG, C_MUTED, 0.25), metalness: 0.75, roughness: 0.3 });
+  const cfDash = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.28, 0.45), cfMat);
+  cfDash.position.set(0, -0.37, -0.92);
+  cockpitFrameGroup.add(cfDash);
+  const cfMfd = new THREE.Mesh(new THREE.PlaneGeometry(0.76, 0.25), new THREE.MeshBasicMaterial({ map: makeCockpitMFDTexture() }));
+  cfMfd.position.set(0, -0.31, -0.68);
+  cfMfd.rotation.x = -0.18;
+  cockpitFrameGroup.add(cfMfd);
+  const cfHudGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.3), new THREE.MeshBasicMaterial({ color: C_CYAN, transparent: true, opacity: 0.16, side: THREE.DoubleSide }));
+  cfHudGlass.position.set(0, -0.04, -0.82);
+  cockpitFrameGroup.add(cfHudGlass);
+  for (const s of [-1, 1]) {
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(0.048, 1.55, 0.055), cfMat);
+    strut.position.set(s * 0.62, 0.12, -0.78);
+    strut.rotation.z = s * 0.34;
+    cockpitFrameGroup.add(strut);
+    const hudPost = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.34, 0.028), cfMat);
+    hudPost.position.set(s * 0.22, -0.04, -0.82);
+    cockpitFrameGroup.add(hudPost);
+  }
+  camera.add(cockpitFrameGroup);
+  scene.add(camera);
+
+  scene.add(jetGroup);
+}
+
+// -----------------------------------------------------------------------------
+// AFTERBURNER SHADER — STANDING MACH SHOCK DIAMONDS
+// -----------------------------------------------------------------------------
+function makeAfterburnerShader(isCore) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uBoost: { value: 0 },
+      uCore: { value: isCore ? 1.0 : 0.0 },
+      uColorHot: { value: mix(C_WHITE, C_CYAN, 0.12) },
+      uColorMid: { value: mix(C_CYAN, C_BLUE, 0.35) },
+      uColorBoost: { value: mix(C_ORANGE, C_YELLOW, 0.25) },
+      uColorEdge: { value: mix(C_MAGENTA, C_BLUE, 0.5) },
+    },
+    vertexShader: `
+      uniform float uTime;
+      uniform float uBoost;
+      varying float vT;
+      varying float vAngle;
+      varying vec3 vNormalV;
+      varying vec3 vViewPos;
+      void main() {
+        float t = clamp(position.z / 5.4, 0.0, 1.0);
+        vT = t;
+        vAngle = uv.x;
+        float wobble = sin(uTime * 58.0 + t * 26.0) * 0.025 * t;
+        float lengthScale = 1.0 + uBoost * 0.52 + sin(uTime * 64.0 - t * 18.0) * 0.05;
+        // Standing Mach wave radial pinch on tapered plume silhouette!
+        float machWave = 1.0 + 0.14 * sin(t * 28.0 - uTime * 22.0) * (1.0 - t * 0.65);
+        vec3 p = position;
+        p.xy *= machWave * (1.0 + uBoost * 0.14);
+        p.x += wobble;
+        p.z *= lengthScale;
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        vViewPos = -mv.xyz;
+        vNormalV = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uBoost;
+      uniform float uCore;
+      uniform vec3 uColorHot;
+      uniform vec3 uColorMid;
+      uniform vec3 uColorBoost;
+      uniform vec3 uColorEdge;
+      varying float vT;
+      varying float vAngle;
+      varying vec3 vNormalV;
+      varying vec3 vViewPos;
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p){
+        vec2 i = floor(p), f = fract(p);
+        f = f*f*(3.0-2.0*f);
+        return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y);
+      }
+      void main() {
+        float t = vT;
+        float freq = mix(5.0, 6.5, uBoost) * 3.14159265;
+        float diamondWave = abs(cos(t * freq - uTime * (10.0 + uBoost * 8.0)));
+        float diamonds = pow(max(0.0, 1.0 - diamondWave), mix(3.6, 2.2, uCore));
+        float turb = noise(vec2(vAngle * 10.0, t * 14.0 - uTime * 30.0));
+        float fadeTail = smoothstep(1.0, 0.12, t);
+        float fadeHead = smoothstep(0.0, 0.08, t);
+        float fresnel = pow(max(0.0, abs(dot(normalize(vNormalV), normalize(vViewPos)))), uCore > 0.5 ? 1.5 : 1.15);
+
+        float intensity = (diamonds * (1.05 + uBoost * 0.7) + (1.0 - t) * 0.65) * fadeTail * fadeHead;
+        intensity *= (0.8 + 0.4 * turb) * fresnel;
+
+        vec3 baseCol = mix(uColorMid, uColorBoost, clamp(uBoost * 0.8 + t * 0.35, 0.0, 1.0));
+        vec3 col = mix(uColorEdge, baseCol, smoothstep(0.0, 0.52, intensity));
+        col = mix(col, uColorHot, clamp(diamonds * (0.7 + uCore * 0.6) * (1.0 - t * 0.5), 0.0, 1.0));
+
+        float alpha = clamp(intensity * mix(0.62, 0.95, uCore), 0.0, 1.0);
+        gl_FragColor = vec4(col * (1.35 + uBoost * 1.15), alpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
+}
+
+// -----------------------------------------------------------------------------
+// DISPLACEMENT + SUBSURFACE SCATTERING GLACIER WALLS
+// -----------------------------------------------------------------------------
+function makeGlacierMaterial(sideSign) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uOffsetZ: { value: 0 },
+      uSide: { value: sideSign },
+      uCrackAmount: { value: 1.0 },
+      uLightning: { value: 0 },
+      uLightningPos: { value: new THREE.Vector3(0, 60, -180) },
+      uSunDir: { value: new THREE.Vector3(0.35, 0.72, 0.48).normalize() },
+      uColorDeep: { value: _light ? mix(C_BLUE, C_CYAN, 0.35) : mix(C_BG, C_BLUE, 0.42) },
+      uColorMid: { value: _light ? mix(C_CYAN, C_WHITE, 0.42) : mix(C_CYAN, C_BLUE, 0.3) },
+      uColorSSS: { value: _light ? mix(C_CYAN, C_WHITE, 0.65) : mix(C_CYAN, C_ACCENT, 0.5) },
+      uColorRim: { value: _light ? C_WHITE : mix(C_ACCENT, C_WHITE, 0.6) },
+      uFogColor: { value: C_BG },
+      uFogDensity: { value: _light ? 0.0042 : 0.0048 },
+      uHarborGlow: { value: 1.0 },
+      uLightMode: { value: _light ? 1.0 : 0.0 },
+    },
+    vertexShader: `
+      uniform float uTime;
+      uniform float uOffsetZ;
+      uniform float uSide;
+      uniform float uCrackAmount;
+      varying vec3 vWorldPos;
+      varying vec3 vNormalW;
+      varying float vDisp;
+      varying float vCrack;
+
+      float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+      float noise2(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash2(i), hash2(i + vec2(1.0, 0.0)), f.x),
+                   mix(hash2(i + vec2(0.0, 1.0)), hash2(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
+      // Sharp ridged glacier fracture function (flat slabs crack into crystal plates!)
+      float crackHeight(vec2 p) {
+        float n1 = abs(noise2(p * 0.065) * 2.0 - 1.0);
+        float n2 = abs(noise2(p * 0.145 + vec2(4.2, -1.7)) * 2.0 - 1.0);
+        float n3 = noise2(p * 0.31 + vec2(-3.1, 5.4));
+        float ridge = 1.0 - n1;
+        float shelf = smoothstep(0.15, 0.72, n2) * 0.55;
+        float verticalStrata = abs(sin(p.x * 0.11 + n3 * 2.1));
+        return (pow(max(0.0, ridge), 1.65) * 1.1 + shelf * 0.65 + verticalStrata * 0.25);
+      }
+      float crackEdge(vec2 p) {
+        float v1 = abs(noise2(p * 0.12 + vec2(1.4, 2.3)) * 2.0 - 1.0);
+        float v2 = abs(noise2(p * 0.24 + vec2(-2.2, 6.1)) * 2.0 - 1.0);
+        return smoothstep(0.24, 0.0, min(v1, v2));
+      }
+
+      void main() {
+        vec3 pos = position;
+        // Seamless world-space tiling coordinate along fjord (pos.y spans -84..+84 on tall 168m wall!)
+        vec2 wp = vec2(pos.x + uOffsetZ, pos.y);
+        float edgeMask = smoothstep(-84.0, -60.0, pos.y); // anchored near water, cracked all the way up!
+        float h = crackHeight(wp) * uCrackAmount * edgeMask;
+        float eps = 1.4;
+        float hx = crackHeight(wp + vec2(eps, 0.0)) * uCrackAmount * edgeMask;
+        float hy = crackHeight(wp + vec2(0.0, eps)) * uCrackAmount * edgeMask;
+
+        // Displace flat wall straight outward into craggy fractured glacier face
+        float amp = 14.5;
+        pos.z += h * amp - 4.0;
+
+        vec3 tangX = normalize(vec3(eps, 0.0, (hx - h) * amp));
+        vec3 tangY = normalize(vec3(0.0, eps, (hy - h) * amp));
+        vec3 nObj = normalize(cross(tangX, tangY));
+
+        vec4 worldPos = modelMatrix * vec4(pos, 1.0);
+        vWorldPos = worldPos.xyz;
+        vNormalW = normalize(mat3(modelMatrix) * nObj);
+        vDisp = h;
+        vCrack = crackEdge(wp);
+        gl_Position = projectionMatrix * viewMatrix * worldPos;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uSide;
+      uniform float uLightning;
+      uniform vec3 uLightningPos;
+      uniform vec3 uSunDir;
+      uniform vec3 uColorDeep;
+      uniform vec3 uColorMid;
+      uniform vec3 uColorSSS;
+      uniform vec3 uColorRim;
+      uniform vec3 uFogColor;
+      uniform float uFogDensity;
+      uniform float uHarborGlow;
+      uniform float uLightMode;
+      varying vec3 vWorldPos;
+      varying vec3 vNormalW;
+      varying float vDisp;
+      varying float vCrack;
+
+      void main() {
+        vec3 N = normalize(vNormalW);
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 L = normalize(uSunDir);
+
+        // Faceted crystalline diffuse + wrap lighting
+        float wrapDiff = max(0.0, (dot(N, L) + 0.45) / 1.45);
+        float spec = pow(max(0.0, dot(reflect(-L, N), V)), 42.0);
+        float fresnel = pow(max(0.0, 1.0 - abs(dot(N, V))), 2.6);
+
+        // SUBSURFACE SCATTERING (light bleeds through thin glacier ridges & cracks!)
+        float thickness = clamp(1.0 - vDisp * 0.62, 0.1, 1.0);
+        float thinEdge = pow(max(0.0, 1.0 - thickness), 1.45);
+        vec3 backDir = normalize(-L + N * 0.45);
+        float sssSun = pow(max(0.0, dot(V, backDir)), 3.2) * (0.45 + 0.9 * thinEdge);
+
+        // Internal lightning transmission straight through the ice!
+        vec3 toBolt = uLightningPos - vWorldPos;
+        float boltDist = length(toBolt);
+        vec3 boltDir = toBolt / max(1.0, boltDist);
+        float sssBolt = pow(max(0.0, dot(V, -boltDir + N * 0.35)), 1.8) * uLightning * (1.2 + thinEdge * 1.4);
+        float boltAtten = 1.0 / (1.0 + boltDist * boltDist * 0.000045);
+
+        // Base glacial depth gradient: darker deep ice near water, radiant frosted crests above
+        float heightGrad = smoothstep(0.0, 56.0, vWorldPos.y);
+        vec3 baseIce = mix(uColorDeep, uColorMid, clamp(heightGrad * 0.72 + wrapDiff * 0.45, 0.0, 1.0));
+
+        // Crack seam bioluminescent glacial scatter
+        float crackGlow = vCrack * (0.65 + 0.55 * sin(uTime * 1.8 + vWorldPos.z * 0.08));
+        vec3 col = baseIce * (0.38 + wrapDiff * 0.75);
+        col += uColorSSS * (sssSun * mix(0.85, 0.48, uLightMode) + crackGlow * mix(0.95, 0.32, uLightMode) + thinEdge * mix(0.32, 0.18, uLightMode));
+        col += uColorRim * (spec * 1.15 + fresnel * mix(0.65, 0.45, uLightMode));
+
+        // Upward neon harbor bounce on lower ice walls
+        float harborBounce = exp(-max(0.0, vWorldPos.y) * 0.09) * uHarborGlow * (1.0 - uLightMode * 0.65);
+        col += mix(uColorSSS, uColorRim, 0.35) * harborBounce * 0.32;
+
+        // Lightning tearing illumination through ice
+        col += mix(uColorRim, vec3(1.0), 0.55) * (sssBolt + max(0.0, dot(N, boltDir)) * uLightning * 0.9) * boltAtten * 2.1;
+
+        // Snow cap dusting on upward-facing glacier facets
+        float snowMask = smoothstep(0.45, 0.8, N.y) * smoothstep(8.0, 34.0, vWorldPos.y);
+        col = mix(col, mix(uColorRim, vec3(1.0), 0.6), snowMask * mix(0.48, 0.72, uLightMode));
+
+        // Exponential distance fog matching scene
+        float dist = length(cameraPosition - vWorldPos);
+        float fogAmt = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
+        col = mix(col, uFogColor, clamp(fogAmt, 0.0, 1.0));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+    side: THREE.DoubleSide,
+  });
+}
+
+function buildGlacierWalls() {
+  const wallGeo = new THREE.PlaneGeometry(CHUNK_LEN + 2, 168, 42, 24);
+  for (const s of [-1, 1]) {
+    const mat = makeGlacierMaterial(s);
+    glacierMats.push(mat);
+    for (let i = 0; i < CHUNK_COUNT; i++) {
+      const m = new THREE.Mesh(wallGeo, mat);
+      m.position.set(s * 86, 72, FAR_Z + i * CHUNK_LEN);
+      m.rotation.y = s < 0 ? Math.PI / 2 : -Math.PI / 2;
+      m.userData = { side: s, offsetSeed: i * 17.3 };
+      scene.add(m);
+      glacierChunks.push(m);
+    }
+  }
+}
+
+// -----------------------------------------------------------------------------
+// CYBERPUNK 2077 MEGACITY HIGHWAYS, SKYBRIDGES, MOVING TRAFFIC & GLACIER FLOOR
+// Gives distinct solid ground biomes instead of endless water underneath!
+// -----------------------------------------------------------------------------
+function makeAsphaltRoadTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  const darkHex = _light ? '#' + mix(C_MUTED, C_BG, 0.25).getHexString() : '#' + mix(C_BG, C_BLACK, 0.62).getHexString();
+  ctx.fillStyle = darkHex;
+  ctx.fillRect(0, 0, 512, 512);
+  // Subtle wet asphalt streaks
+  for (let i = 0; i < 42; i++) {
+    ctx.fillStyle = `rgba(120,220,255,${0.03 + random() * 0.05})`;
+    ctx.fillRect(random() * 512, 0, 2 + random() * 14, 512);
+  }
+  // Glowing lane dividers
+  ctx.fillStyle = '#' + C_CYAN.getHexString();
+  ctx.fillRect(16, 0, 6, 512);
+  ctx.fillRect(490, 0, 6, 512);
+  ctx.fillStyle = '#' + mix(C_ORANGE, C_YELLOW, 0.35).getHexString();
+  for (let y = 0; y < 512; y += 64) {
+    ctx.fillRect(253, y, 6, 34);
+  }
+  ctx.fillStyle = '#' + mix(C_MAGENTA, C_CYAN, 0.5).getHexString();
+  for (let y = 16; y < 512; y += 64) {
+    ctx.fillRect(132, y, 4, 24);
+    ctx.fillRect(376, y, 4, 24);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 2);
+  return tex;
+}
+
+function buildBiomeFloorsAndMegacity() {
+  const roadTex = makeAsphaltRoadTexture();
+  const roadMat = new THREE.MeshStandardMaterial({
+    color: _light ? mix(C_MUTED, C_FG, 0.15) : mix(C_BG, C_CYAN, 0.1),
+    map: roadTex,
+    roughness: 0.24,
+    metalness: 0.65,
+  });
+  const megatowerTex = makeHarborBuildingTextures(1);
+  const megaMat = new THREE.MeshStandardMaterial({
+    map: megatowerTex.map,
+    emissive: new THREE.Color('#ffffff'),
+    emissiveMap: megatowerTex.emissiveMap,
+    emissiveIntensity: _light ? 0.32 : 1.55,
+    roughness: 0.32,
+    metalness: 0.58,
+  });
+  harborEmissiveMats.push(megaMat);
+
+  const iceFloorMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uColorDeep: { value: _light ? mix(C_BLUE, C_CYAN, 0.42) : mix(C_BG, C_BLUE, 0.55) },
+      uColorCrack: { value: _light ? mix(C_WHITE, C_CYAN, 0.5) : mix(C_CYAN, C_ACCENT, 0.55) },
+      uFogColor: { value: C_BG },
+      uFogDensity: { value: _light ? 0.0026 : 0.003 },
+    },
+    vertexShader: `
+      varying vec3 vWorld;
+      varying float vH;
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        float ridge = 1.0 - abs(noise(wp.xz * 0.045) * 2.0 - 1.0);
+        float crevasse = abs(noise(wp.xz * 0.09 + 3.1) * 2.0 - 1.0);
+        float h = pow(max(0.0, ridge), 1.6) * 2.8 + smoothstep(0.18, 0.0, crevasse) * -1.4;
+        wp.y += h * smoothstep(2.0, 14.0, abs(position.y));
+        vH = crevasse;
+        vWorld = wp.xyz;
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform vec3 uColorDeep;
+      uniform vec3 uColorCrack;
+      uniform vec3 uFogColor;
+      uniform float uFogDensity;
+      varying vec3 vWorld;
+      varying float vH;
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y); }
+      void main() {
+        vec2 p = vWorld.xz * 0.08;
+        float c1 = abs(noise(p) * 2.0 - 1.0);
+        float c2 = abs(noise(p * 2.2 + vec2(3.7, -2.1)) * 2.0 - 1.0);
+        float ridge = 1.0 - c1;
+        float veins = smoothstep(0.14, 0.0, min(c1, c2));
+        float pulse = 0.72 + 0.28 * sin(uTime * 1.8 + vWorld.z * 0.06 + vWorld.x * 0.05);
+        vec3 base = mix(uColorDeep * 0.48, uColorDeep * 1.15, ridge * 0.85);
+        vec3 col = mix(base, uColorCrack * 1.35, veins * 0.92 * pulse);
+        float dist = length(cameraPosition - vWorld);
+        float fogAmt = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
+        col = mix(col, uFogColor, clamp(fogAmt, 0.0, 1.0));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  glacierMats.push(iceFloorMat);
+
+  // Assign solid megacity ground to chunks 3, 4, 5 and solid cracked glacier shelf to chunks 6, 7
+  const roadDeckGeo = new THREE.BoxGeometry(168, 1.2, CHUNK_LEN + 0.5);
+  const iceSlabGeo = new THREE.PlaneGeometry(168, CHUNK_LEN + 0.6, 26, 14);
+  iceSlabGeo.rotateX(-Math.PI / 2);
+
+  for (let i = 0; i < CHUNK_COUNT; i++) {
+    const zPos = FAR_Z + i * CHUNK_LEN;
+    if (i >= 3 && i <= 5) {
+      const grp = new THREE.Group();
+      grp.position.z = zPos;
+
+      // Solid wet neon asphalt highway floor (NOT water!)
+      const deck = new THREE.Mesh(roadDeckGeo, roadMat);
+      deck.position.set(0, 0.45, 0);
+      grp.add(deck);
+
+      // Towering Cyberpunk 2077 stepped megatowers piercing into the cloud layer (60..135m!)
+      for (const s of [-1, 1]) {
+        const mh = 66 + random() * 68;
+        const mw = 18 + random() * 14;
+        const md = 22 + random() * 14;
+        const mx = s * (52 + random() * 24);
+        const tower = new THREE.Mesh(new THREE.BoxGeometry(mw, mh, md), megaMat);
+        tower.position.set(mx, mh / 2 + 1.0, (random() - 0.5) * 14);
+        grp.add(tower);
+
+        // Glowing roof helipad ring so soaring above the skyline looks iconic!
+        const pad = new THREE.Mesh(
+          new THREE.RingGeometry(4.5, 5.6, 16).rotateX(-Math.PI / 2),
+          new THREE.MeshBasicMaterial({ color: s < 0 ? C_CYAN : C_ORANGE, side: THREE.DoubleSide })
+        );
+        pad.position.set(mx, mh + 1.25, tower.position.z);
+        grp.add(pad);
+      }
+
+      // Dramatic elevated sky-highway / cyber-bridge spanning the trench (fly under OR soar above!)
+      if (i === 4) {
+        const bridge = new THREE.Mesh(new THREE.BoxGeometry(92, 2.2, 8.5), roadMat);
+        bridge.position.set(0, 34, 0);
+        grp.add(bridge);
+        for (const bx of [-1, 1]) {
+          const trim = new THREE.Mesh(
+            new THREE.BoxGeometry(92, 0.55, 0.6),
+            new THREE.MeshBasicMaterial({ color: bx < 0 ? C_MAGENTA : C_CYAN })
+          );
+          trim.position.set(0, 35.1, bx * 4.3);
+          grp.add(trim);
+        }
+        // Huge glowing Cyberpunk holographic arch billboard with procedural scanlines & neon border!
+        const hb = document.createElement('canvas'); hb.width = 512; hb.height = 128;
+        const htx = hb.getContext('2d');
+        htx.fillStyle = '#090a14'; htx.fillRect(0, 0, 512, 128);
+        htx.strokeStyle = '#' + C_CYAN.getHexString(); htx.lineWidth = 8; htx.strokeRect(6, 6, 500, 116);
+        htx.fillStyle = '#' + C_MAGENTA.getHexString();
+        for (let hx = 28; hx < 484; hx += 64) {
+          htx.beginPath(); htx.moveTo(hx, 100); htx.lineTo(hx + 24, 28); htx.lineTo(hx + 42, 28); htx.lineTo(hx + 18, 100); htx.closePath(); htx.fill();
+        }
+        htx.fillStyle = '#' + mix(C_ORANGE, C_YELLOW, 0.3).getHexString();
+        htx.fillRect(140, 48, 232, 32);
+        htx.fillStyle = '#090a14';
+        htx.font = 'bold 26px ui-monospace, monospace';
+        htx.textAlign = 'center'; htx.fillText('SECTOR 07 // SKYWAY', 256, 73);
+        htx.fillStyle = 'rgba(0,0,0,0.28)';
+        for (let sy = 0; sy < 128; sy += 6) htx.fillRect(0, sy, 512, 2);
+        const holoTex = new THREE.CanvasTexture(hb);
+        holoTex.colorSpace = THREE.SRGBColorSpace;
+        const holo = new THREE.Mesh(
+          new THREE.BoxGeometry(28, 7.0, 0.6),
+          new THREE.MeshBasicMaterial({ map: holoTex, transparent: true, opacity: 0.92 })
+        );
+        holo.position.set(0, 44, 0);
+        grp.add(holo);
+      }
+
+      // Moving instanced hover-traffic light streams streaking down the neon highway!
+      const carGeo = new THREE.BoxGeometry(0.9, 0.45, 5.2);
+      const carCol = i % 2 === 0 ? C_RED : C_CYAN;
+      const carMat = new THREE.MeshBasicMaterial({ color: mix(carCol, C_WHITE, 0.25) });
+      const cars = [];
+      for (let k = 0; k < 22; k++) {
+        const c = new THREE.Mesh(carGeo, carMat);
+        const laneX = -32 + (k % 8) * 9.2 + (random() - 0.5) * 2.0;
+        const laneY = k % 5 === 0 ? 15 + (k % 3) * 7 : 1.7;
+        c.position.set(laneX, laneY, (random() - 0.5) * CHUNK_LEN);
+        c.userData = { spd: (k % 2 === 0 ? 1 : -1) * (24 + random() * 26) };
+        grp.add(c);
+        cars.push(c);
+      }
+      grp.userData.cars = cars;
+      scene.add(grp);
+      cityChunks.push(grp);
+    } else if (i >= 6) {
+      // Solid cracked subsurface-scattered glacier floor slab!
+      const ice = new THREE.Mesh(iceSlabGeo, iceFloorMat);
+      ice.position.set(0, 1.35, zPos);
+      scene.add(ice);
+      iceFloorChunks.push(ice);
+    }
+  }
+}
+
+// -----------------------------------------------------------------------------
+// NEON HARBOR — EMISSIVE MAPS, CRANES, SKYSCRAPERS, CONTAINERS & LIGHTHOUSES
+// -----------------------------------------------------------------------------
+function buildHarbor() {
+  const bTexSets = [0, 1, 2].map(v => makeHarborBuildingTextures(v));
+  const hazardTex = makeHazardTexture();
+
+  const dockMat = new THREE.MeshStandardMaterial({
+    color: _light ? mix(C_MUTED, C_FG, 0.4) : mix(C_BG, C_MUTED, 0.3),
+    roughness: 0.78,
+    metalness: 0.2,
+  });
+  const hazardMat = new THREE.MeshStandardMaterial({ map: hazardTex, roughness: 0.6 });
+  const craneMat = new THREE.MeshStandardMaterial({
+    color: mix(C_ORANGE, C_YELLOW, 0.25),
+    emissive: C_ORANGE,
+    emissiveIntensity: _light ? 0.08 : 0.25,
+    metalness: 0.65,
+    roughness: 0.4,
+  });
+  const containerMats = [C_RED, C_CYAN, C_ORANGE, C_BLUE].map(c => new THREE.MeshStandardMaterial({
+    color: _light ? mix(c, C_MUTED, 0.15) : mix(c, C_BG, 0.38),
+    roughness: 0.55,
+    metalness: 0.35,
+  }));
+
+  const makeBuildingMat = idx => {
+    const tex = bTexSets[idx % bTexSets.length];
+    const m = new THREE.MeshStandardMaterial({
+      map: tex.map,
+      emissive: new THREE.Color('#ffffff'),
+      emissiveMap: tex.emissiveMap,
+      emissiveIntensity: 0,
+      roughness: _light ? 0.35 : 0.42,
+      metalness: _light ? 0.55 : 0.4,
+    });
+    harborEmissiveMats.push(m);
+    return m;
+  };
+
+  for (let i = 0; i < CHUNK_COUNT; i++) {
+    const chunk = new THREE.Group();
+    chunk.position.z = FAR_Z + i * CHUNK_LEN;
+    chunk.userData = { chunkIndex: i, power: 0, mats: [], lamps: [] };
+    // Chunks 0..2 are the Neon Harbor Bay (mirrored water); 3..5 are Megacity Highway; 6..7 are Glacier Floor
+    if (i >= 3) {
+      scene.add(chunk);
+      harborChunks.push(chunk);
+      continue;
+    }
+
+    for (const s of [-1, 1]) {
+      // Concrete pier quay deck
+      const quay = new THREE.Mesh(new THREE.BoxGeometry(26, 3.6, CHUNK_LEN + 0.5), dockMat);
+      quay.position.set(s * 36.5, 1.4, 0);
+      quay.receiveShadow = true;
+      chunk.add(quay);
+
+      const bumper = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.85, CHUNK_LEN), hazardMat);
+      bumper.position.set(s * 23.8, 2.95, 0);
+      chunk.add(bumper);
+
+      // Glowing dockside edge beacon strip (reflects straight into water!)
+      const stripCol = s < 0 ? C_CYAN : C_MAGENTA;
+      const stripMat = new THREE.MeshBasicMaterial({ color: stripCol.clone() });
+      stripMat.userData = { baseColor: stripCol.clone() };
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.35, CHUNK_LEN - 4), stripMat);
+      strip.position.set(s * 23.35, 3.35, 0);
+      chunk.add(strip);
+      chunk.userData.lamps.push(stripMat);
+
+      // Clustered neon harbor skyscrapers
+      const bCount = 3;
+      for (let b = 0; b < bCount; b++) {
+        const bw = 9 + random() * 6;
+        const bd = 11 + random() * 6;
+        const bh = 16 + random() * 34;
+        const bMat = makeBuildingMat(i * 3 + b + (s > 0 ? 1 : 0));
+        chunk.userData.mats.push(bMat);
+        const tower = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, bd), bMat);
+        const bx = s * (35 + random() * 9);
+        const bz = -CHUNK_LEN * 0.35 + b * 20 + (random() - 0.5) * 4;
+        tower.position.set(bx, 3.0 + bh / 2, bz);
+        chunk.add(tower);
+
+        // Stepped mechanical penthouse + glowing antenna mast
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(bw * 0.62, 3.5, bd * 0.62), dockMat);
+        roof.position.set(bx, 3.0 + bh + 1.75, bz);
+        chunk.add(roof);
+
+        const beaconCol = random() > 0.5 ? C_RED : C_CYAN;
+        const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.45, 6, 6), new THREE.MeshBasicMaterial({ color: beaconCol }));
+        beacon.position.set(bx, 3.0 + bh + 7.5, bz);
+        chunk.add(beacon);
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 4.5, 5), dockMat);
+        mast.position.set(bx, 3.0 + bh + 5.2, bz);
+        chunk.add(mast);
+        craneBeacons.push(beacon);
+      }
+
+      // Shipping container stacks right along the dock edge
+      for (let c = 0; c < 4; c++) {
+        const cz = -22 + c * 14 + (random() - 0.5) * 2;
+        const stacks = 1 + Math.floor(random() * 3);
+        for (let st = 0; st < stacks; st++) {
+          const cont = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.4, 6.2), containerMats[Math.floor(random() * containerMats.length)]);
+          cont.position.set(s * (26.5 + (st % 2) * 0.4), 4.3 + st * 2.45, cz);
+          chunk.add(cont);
+        }
+      }
+
+      // Iconic overhanging harbor gantry crane on alternating chunks
+      if ((i + (s > 0 ? 1 : 0)) % 2 === 0) {
+        const crane = new THREE.Group();
+        crane.position.set(s * 26.2, 3.2, 0);
+        for (const lz of [-4.2, 4.2]) {
+          const legA = new THREE.Mesh(new THREE.BoxGeometry(0.9, 25, 0.9), craneMat);
+          legA.position.set(0, 12.5, lz);
+          crane.add(legA);
+          const legB = new THREE.Mesh(new THREE.BoxGeometry(0.9, 25, 0.9), craneMat);
+          legB.position.set(s * 5.2, 12.5, lz);
+          crane.add(legB);
+        }
+        const boom = new THREE.Mesh(new THREE.BoxGeometry(20, 1.35, 1.6), craneMat);
+        boom.position.set(-s * 4.5, 25.2, 0);
+        crane.add(boom);
+        const cross = new THREE.Mesh(new THREE.BoxGeometry(7.2, 1.0, 9.6), craneMat);
+        cross.position.set(s * 2.6, 20.5, 0);
+        crane.add(cross);
+        const tipLamp = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 8), new THREE.MeshBasicMaterial({ color: C_ORANGE }));
+        tipLamp.position.set(-s * 14.0, 25.8, 0);
+        crane.add(tipLamp);
+        craneBeacons.push(tipLamp);
+        chunk.add(crane);
+      }
+
+      // Harbor lighthouse with sweeping beam on chunk 2 & 5
+      if (i === 2 || i === 5) {
+        const lhX = s * 24.4;
+        const lh = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 2.2, 22, 10), dockMat);
+        lh.position.set(lhX, 13, 22);
+        chunk.add(lh);
+        const lamp = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, 2.0, 10), new THREE.MeshBasicMaterial({ color: C_YELLOW }));
+        lamp.position.set(lhX, 24.5, 22);
+        chunk.add(lamp);
+        const beamPiv = new THREE.Group();
+        beamPiv.position.set(lhX, 24.5, 22);
+        // Soft volumetric searchlight cone fading smoothly to zero (no hard cutoff!)
+        const beamGeo = new THREE.ConeGeometry(5.5, 42, 16, 1, true);
+        beamGeo.translate(0, -21, 0);
+        beamGeo.rotateZ(Math.PI / 2);
+        const beamMat = new THREE.ShaderMaterial({
+          uniforms: { uColor: { value: mix(C_YELLOW, C_WHITE, 0.35) }, uOpacity: { value: _light ? 0.14 : 0.28 } },
+          vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = -mv.xyz; gl_Position = projectionMatrix * mv; }`,
+          fragmentShader: `uniform vec3 uColor; uniform float uOpacity; varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ float lenFade = smoothstep(0.0, 0.72, vUv.y) * smoothstep(1.0, 0.85, vUv.y); float edge = pow(max(0.0, abs(dot(normalize(vN), normalize(vV)))), 1.4); gl_FragColor = vec4(uColor * 1.4, lenFade * edge * uOpacity); }`,
+          transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+        });
+        const beam = new THREE.Mesh(beamGeo, beamMat);
+        beamPiv.add(beam);
+        chunk.add(beamPiv);
+        lighthouseBeams.push(beamPiv);
+      }
+
+      // Tall harbor lamp posts along quay edge
+      for (let lp = -22; lp <= 22; lp += 14.5) {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 6.2, 5), dockMat);
+        pole.position.set(s * 24.2, 6.2, lp);
+        chunk.add(pole);
+        const bulbMat = new THREE.MeshBasicMaterial({ color: s < 0 ? C_CYAN : C_ORANGE });
+        bulbMat.userData = { baseColor: s < 0 ? C_CYAN.clone() : C_ORANGE.clone() };
+        const bulb = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.25, 0.45), bulbMat);
+        bulb.position.set(s * 23.6, 9.2, lp);
+        chunk.add(bulb);
+        chunk.userData.lamps.push(bulbMat);
+      }
+    }
+
+    scene.add(chunk);
+    harborChunks.push(chunk);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// PLANAR REFLECTIONS — REAL MIRROR CAMERA + FRESNEL WAVE WATER
+// -----------------------------------------------------------------------------
+function buildWaterAndReflection() {
+  const rw = Math.max(256, Math.floor(innerWidth * 0.5));
+  const rh = Math.max(256, Math.floor(innerHeight * 0.5));
+  reflectionRT = new THREE.WebGLRenderTarget(rw, rh, {
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    format: THREE.RGBAFormat,
+    type: THREE.HalfFloatType,
+  });
+  mirrorCamera = new THREE.PerspectiveCamera();
+  waterClipPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -WATER_Y + 0.08);
+
+  waterMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uReflection: { value: reflectionRT.texture },
+      uTime: { value: 0 },
+      uStorm: { value: 0.2 },
+      uLightning: { value: 0 },
+      uColorDeep: { value: _light ? mix(C_BLUE, C_CYAN, 0.32) : mix(C_BG, C_BLACK, 0.38) },
+      uColorShallow: { value: _light ? mix(C_CYAN, C_WHITE, 0.35) : mix(C_CYAN, C_BG, 0.72) },
+      uColorGlint: { value: _light ? C_WHITE : mix(C_CYAN, C_WHITE, 0.55) },
+      uFogColor: { value: C_BG },
+      uFogDensity: { value: _light ? 0.0042 : 0.0048 },
+      uJetPos: { value: new THREE.Vector3(0, 7, 0) },
+      uLightMode: { value: _light ? 1.0 : 0.0 },
+    },
+    vertexShader: `
+      varying vec3 vWorldPos;
+      varying vec4 vClipPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        vClipPos = projectionMatrix * viewMatrix * wp;
+        gl_Position = vClipPos;
+      }
+    `,
+    fragmentShader: `
+      uniform sampler2D uReflection;
+      uniform float uTime;
+      uniform float uStorm;
+      uniform float uLightning;
+      uniform vec3 uColorDeep;
+      uniform vec3 uColorShallow;
+      uniform vec3 uColorGlint;
+      uniform vec3 uFogColor;
+      uniform float uFogDensity;
+      uniform vec3 uJetPos;
+      uniform float uLightMode;
+      varying vec3 vWorldPos;
+      varying vec4 vClipPos;
+
+      float wave(vec2 p, vec2 d, float freq, float spd) {
+        return sin(dot(p, d) * freq + uTime * spd);
+      }
+      void main() {
+        vec2 p = vWorldPos.xz;
+        float scrollZ = p.y - uTime * 34.0;
+        vec2 wp = vec2(p.x, scrollZ);
+        float wAmp = mix(0.0065, 0.019, uStorm);
+
+        float dx = wave(wp, vec2(0.85, 0.52), 0.35, 2.4) * 0.5
+                 + wave(wp, vec2(-0.62, 0.78), 0.72, 3.8) * 0.3
+                 + wave(wp, vec2(0.24, -0.97), 1.45, 5.2) * 0.2;
+        float dz = wave(wp, vec2(-0.42, 0.91), 0.42, 2.7) * 0.5
+                 + wave(wp, vec2(0.75, 0.66), 0.88, 4.1) * 0.3
+                 + wave(wp, vec2(-0.92, -0.38), 1.55, 5.6) * 0.2;
+
+        // Low-altitude jet wake ripple directly beneath the fighter!
+        vec2 jDiff = p - uJetPos.xz;
+        float jDist = length(jDiff);
+        float wakeMask = exp(-jDist * 0.14) * smoothstep(14.0, 2.0, uJetPos.y);
+        float wakeRing = sin(jDist * 1.9 - uTime * 18.0) * wakeMask;
+        vec2 ripple = vec2(dx, dz) * wAmp + normalize(jDiff + 0.001) * wakeRing * 0.025;
+
+        vec3 N = normalize(vec3(ripple.x * 5.2, 1.0, ripple.y * 5.2));
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        float fresnel = mix(0.28, 0.94, pow(max(0.0, 1.0 - max(0.0, dot(N, V))), 3.1));
+
+        // Planar mirror screen-space UVs (flipped vertically for mirror camera)
+        vec2 ndc = vClipPos.xy / max(0.0001, vClipPos.w);
+        vec2 reflUv = vec2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+        reflUv += ripple * (0.65 + 0.35 * (1.0 - clamp(length(vWorldPos - cameraPosition) / 220.0, 0.0, 1.0)));
+        reflUv = clamp(reflUv, vec2(0.002), vec2(0.998));
+
+        vec3 reflCol = texture2D(uReflection, reflUv).rgb;
+        vec3 baseCol = mix(uColorDeep, uColorShallow, smoothstep(0.0, 32.0, abs(p.x)));
+
+        // Water doubles the neon city + clouds + lightning!
+        vec3 col = mix(baseCol, reflCol * mix(1.06, 0.94, uLightMode), fresnel);
+
+        // Specular glints from storm sky & lightning
+        vec3 L = normalize(vec3(0.25, 0.55, -0.78));
+        float spec = pow(max(0.0, dot(reflect(-L, N), V)), 64.0);
+        col += uColorGlint * spec * (0.55 + uLightning * 2.2);
+
+        // Wake white foam spray when buzzing the surface
+        float foam = smoothstep(0.25, 0.85, abs(wakeRing)) * wakeMask * 0.65;
+        col = mix(col, mix(uColorGlint, vec3(1.0), 0.5), foam);
+
+        float dist = length(cameraPosition - vWorldPos);
+        float fogAmt = 1.0 - exp(-pow(dist * uFogDensity, 2.0));
+        col = mix(col, uFogColor, clamp(fogAmt, 0.0, 1.0));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+
+  const waterGeo = new THREE.PlaneGeometry(360, 560, 1, 1);
+  waterGeo.rotateX(-Math.PI / 2);
+  waterMesh = new THREE.Mesh(waterGeo, waterMat);
+  waterMesh.position.set(0, WATER_Y, -195);
+  scene.add(waterMesh);
+}
+
+// -----------------------------------------------------------------------------
+// VOLUMETRIC CLOUDS (RAYMARCHED STORM SKY DOME + 3D FLY-THROUGH STORM BANKS)
+// -----------------------------------------------------------------------------
+function buildVolumetricClouds() {
+  skyMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uStorm: { value: 0.2 },
+      uLightning: { value: 0 },
+      uLightningDir: { value: new THREE.Vector3(0, 0.55, -0.82).normalize() },
+      uSkyTop: { value: _light ? mix(C_BLUE, C_WHITE, 0.62) : mix(C_BG, C_BLACK, 0.52) },
+      uSkyHoriz: { value: _light ? mix(C_WHITE, C_CYAN, 0.18) : mix(C_BG, C_CYAN, 0.22) },
+      uCloudLit: { value: _light ? C_WHITE : mix(C_CYAN, C_FG, 0.45) },
+      uCloudDark: { value: _light ? mix(C_MUTED, C_BLUE, 0.18) : mix(C_BG, C_BLUE, 0.26) },
+      uBoltCol: { value: mix(C_CYAN, C_WHITE, 0.72) },
+    },
+    vertexShader: `
+      varying vec3 vDir;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vDir = normalize(position);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uStorm;
+      uniform float uLightning;
+      uniform vec3 uLightningDir;
+      uniform vec3 uSkyTop;
+      uniform vec3 uSkyHoriz;
+      uniform vec3 uCloudLit;
+      uniform vec3 uCloudDark;
+      uniform vec3 uBoltCol;
+      varying vec3 vDir;
+
+      float hash3(vec3 p) {
+        p = fract(p * 0.3183099 + 0.1);
+        p *= 17.0;
+        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+      }
+      float noise3(vec3 x) {
+        vec3 i = floor(x), f = fract(x);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(mix(hash3(i + vec3(0,0,0)), hash3(i + vec3(1,0,0)), f.x),
+              mix(hash3(i + vec3(0,1,0)), hash3(i + vec3(1,1,0)), f.x), f.y),
+          mix(mix(hash3(i + vec3(0,0,1)), hash3(i + vec3(1,0,1)), f.x),
+              mix(hash3(i + vec3(0,1,1)), hash3(i + vec3(1,1,1)), f.x), f.y),
+          f.z);
+      }
+      float fbm(vec3 p) {
+        float v = 0.0, a = 0.5;
+        for (int i = 0; i < 3; i++) {
+          v += a * noise3(p);
+          p = p * 2.04 + vec3(1.7, -0.9, 2.3);
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      void main() {
+        vec3 d = normalize(vDir);
+        float elev = clamp(d.y, 0.0, 1.0);
+        vec3 sky = mix(uSkyHoriz, uSkyTop, pow(elev, 0.65));
+
+        // Raymarched volumetric cloud slab overhead!
+        float trans = 1.0;
+        vec3 cloudAcc = vec3(0.0);
+        if (d.y > 0.02) {
+          float cov = mix(0.42, 0.72, uStorm);
+          vec3 drift = vec3(uTime * 0.08, 0.0, uTime * 0.42);
+          for (int i = 0; i < 10; i++) {
+            float fi = float(i) / 9.0;
+            float dist = (1.6 + fi * 4.8) / max(0.14, d.y + 0.14);
+            vec3 p = d * dist * 0.62 + drift;
+            float den = smoothstep(1.0 - cov, 1.0, fbm(p * 1.15));
+            den *= smoothstep(0.02, 0.18, d.y) * (1.0 - fi * 0.55);
+            if (den > 0.01) {
+              float boltDot = max(0.0, dot(d, uLightningDir));
+              float boltScatter = pow(boltDot, 5.0) * uLightning * 2.8 + uLightning * 0.35;
+              vec3 cCol = mix(uCloudDark, uCloudLit, fi * 0.85 + (1.0 - den) * 0.3);
+              cCol += uBoltCol * boltScatter * (0.45 + (1.0 - fi) * 0.8);
+              float stepAlpha = den * 0.42;
+              cloudAcc += cCol * stepAlpha * trans;
+              trans *= (1.0 - stepAlpha);
+            }
+          }
+        }
+        // Bright horizon glow when lightning tears the sky open
+        float tearGlow = pow(max(0.0, dot(d, uLightningDir)), 10.0) * uLightning * 1.8;
+        vec3 col = sky * trans + cloudAcc + uBoltCol * tearGlow;
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+    side: THREE.BackSide,
+    depthWrite: false,
+  });
+  skyDome = new THREE.Mesh(new THREE.SphereGeometry(620, 32, 20), skyMat);
+  scene.add(skyDome);
+
+  // Soft 3D fly-through volumetric storm cloud bank puffs
+  const puffGeo = new THREE.PlaneGeometry(1, 1);
+  const puffMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uStorm: { value: 0.2 },
+      uLightning: { value: 0 },
+      uColorLit: { value: _light ? C_WHITE : mix(C_CYAN, C_FG, 0.35) },
+      uColorShadow: { value: _light ? mix(C_MUTED, C_BLUE, 0.2) : mix(C_BG, C_BLUE, 0.22) },
+      uBoltCol: { value: mix(C_CYAN, C_WHITE, 0.72) },
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      varying float vDist;
+      void main() {
+        vUv = uv;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vDist = -mv.z;
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uStorm;
+      uniform float uLightning;
+      uniform vec3 uColorLit;
+      uniform vec3 uColorShadow;
+      uniform vec3 uBoltCol;
+      varying vec2 vUv;
+      varying float vDist;
+      float hash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p){
+        vec2 i = floor(p), f = fract(p);
+        f = f*f*(3.0-2.0*f);
+        return mix(mix(hash(i), hash(i+vec2(1,0)), f.x), mix(hash(i+vec2(0,1)), hash(i+vec2(1,1)), f.x), f.y);
+      }
+      void main() {
+        vec2 centered = vUv - 0.5;
+        float rad = length(centered) * 2.0;
+        float n = noise(vUv * 4.5 + uTime * 0.08) * 0.6 + noise(vUv * 9.0 - uTime * 0.14) * 0.4;
+        float mask = smoothstep(1.0, 0.18, rad + (n - 0.5) * 0.52);
+        // Smooth camera-proximity fade so flying straight through feels silky volumetric!
+        float nearFade = smoothstep(3.0, 22.0, vDist);
+        float alpha = mask * mix(0.14, 0.42, uStorm) * nearFade;
+        if (alpha < 0.01) discard;
+        float shade = smoothstep(-0.45, 0.45, centered.y + (n - 0.5) * 0.25);
+        vec3 col = mix(uColorShadow, uColorLit, shade) + uBoltCol * uLightning * (0.4 + 0.6 * (1.0 - shade)) * 1.1;
+        gl_FragColor = vec4(col, alpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+  });
+
+  for (let i = 0; i < 62; i++) {
+    const m = new THREE.Mesh(puffGeo, puffMat);
+    const sz = 36 + random() * 44;
+    m.scale.set(sz * 1.65, sz * 0.92, 1);
+    const inCloudDeck = i % 2 === 0;
+    m.position.set(
+      (random() * 2 - 1) * 140,
+      inCloudDeck ? CLOUD_DECK_LOW + random() * (CLOUD_DECK_HIGH - CLOUD_DECK_LOW) : 24 + random() * 34,
+      FAR_Z + random() * TOTAL_LEN
+    );
+    m.userData = { baseY: m.position.y, stormDrop: inCloudDeck ? 8 : 5, driftSpd: 0.4 + random() * 0.5 };
+    scene.add(m);
+    cloudPuffs.push(m);
+  }
+}
+
+// -----------------------------------------------------------------------------
+// BRANCHING LIGHTNING — TEARS THE SKY OPEN (REUSED RIBBON BUFFER!)
+// -----------------------------------------------------------------------------
+const MAX_BOLT_SEGS = 96;
+function buildLightningPool() {
+  for (let b = 0; b < 5; b++) {
+    const pos = new Float32Array(MAX_BOLT_SEGS * 6 * 3);
+    const sideAttr = new Float32Array(MAX_BOLT_SEGS * 6);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('aEdge', new THREE.BufferAttribute(sideAttr, 1));
+    const mat = new THREE.ShaderMaterial({
+      uniforms: {
+        uAlpha: { value: 0 },
+        uColorCore: { value: mix(C_WHITE, C_CYAN, 0.15) },
+        uColorGlow: { value: mix(C_CYAN, C_ACCENT, 0.4) },
+      },
+      vertexShader: `
+        attribute float aEdge;
+        varying float vEdge;
+        void main() {
+          vEdge = aEdge;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform float uAlpha;
+        uniform vec3 uColorCore;
+        uniform vec3 uColorGlow;
+        varying float vEdge;
+        void main() {
+          float d = abs(vEdge);
+          float core = smoothstep(0.45, 0.0, d);
+          vec3 col = mix(uColorGlow, uColorCore, core);
+          gl_FragColor = vec4(col * 3.0, uAlpha * smoothstep(1.0, 0.05, d));
+        }
+      `,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.frustumCulled = false;
+    mesh.visible = false;
+    scene.add(mesh);
+    lightningBolts.push({ mesh, geo, mat, life: 0, maxLife: 0.45, x: 0, z: -180 });
+  }
+}
+
+function triggerLightning(xPos, zPos) {
+  const bolt = lightningBolts[nextBoltIdx++ % lightningBolts.length];
+  const x = xPos ?? (random() * 2 - 1) * 58;
+  const z = zPos ?? -90 - random() * 195;
+  const topY = 92 + random() * 25;
+  const botY = 0;
+
+  // Build branching segments into pre-allocated ribbon buffer
+  const posArr = bolt.geo.attributes.position.array;
+  const edgeArr = bolt.geo.attributes.aEdge.array;
+  let segCount = 0;
+
+  const pushSeg = (ax, ay, az, bx, by, bz, width) => {
+    if (segCount >= MAX_BOLT_SEGS) return;
+    const base = segCount * 18;
+    const eb = segCount * 6;
+    const hw = width * 0.5;
+    // Camera-facing vertical-ish billboarded ribbon quad
+    posArr[base]     = ax - hw; posArr[base + 1]  = ay; posArr[base + 2]  = az;
+    posArr[base + 3] = ax + hw; posArr[base + 4]  = ay; posArr[base + 5]  = az;
+    posArr[base + 6] = bx + hw; posArr[base + 7]  = by; posArr[base + 8]  = bz;
+    posArr[base + 9] = ax - hw; posArr[base + 10] = ay; posArr[base + 11] = az;
+    posArr[base + 12] = bx + hw; posArr[base + 13] = by; posArr[base + 14] = bz;
+    posArr[base + 15] = bx - hw; posArr[base + 16] = by; posArr[base + 17] = bz;
+    edgeArr[eb] = -1; edgeArr[eb + 1] = 1; edgeArr[eb + 2] = 1;
+    edgeArr[eb + 3] = -1; edgeArr[eb + 4] = 1; edgeArr[eb + 5] = -1;
+    segCount++;
+  };
+
+  const subdivide = (ax, ay, az, bx, by, bz, depth, width, jitter) => {
+    if (depth <= 0 || segCount >= MAX_BOLT_SEGS) {
+      pushSeg(ax, ay, az, bx, by, bz, width);
+      return;
+    }
+    const mx = (ax + bx) * 0.5 + (random() * 2 - 1) * jitter;
+    const my = (ay + by) * 0.5 + (random() * 2 - 1) * jitter * 0.25;
+    const mz = (az + bz) * 0.5 + (random() * 2 - 1) * jitter * 0.4;
+    subdivide(ax, ay, az, mx, my, mz, depth - 1, width, jitter * 0.54);
+    subdivide(mx, my, mz, bx, by, bz, depth - 1, width, jitter * 0.54);
+    if (depth >= 2 && random() > 0.38) {
+      const side = random() > 0.5 ? 1 : -1;
+      const fx = mx + side * (10 + random() * 18);
+      const fy = my - (12 + random() * 22);
+      const fz = mz + (random() * 2 - 1) * 10;
+      subdivide(mx, my, mz, fx, fy, fz, Math.max(1, depth - 2), width * 0.55, jitter * 0.48);
+    }
+  };
+
+  subdivide(x, topY, z, x + (random() * 2 - 1) * 20, botY, z + (random() * 2 - 1) * 10, 4, 3.8, 17);
+  bolt.geo.setDrawRange(0, segCount * 6);
+  bolt.geo.attributes.position.needsUpdate = true;
+  bolt.geo.attributes.aEdge.needsUpdate = true;
+  bolt.life = 0.68;
+  bolt.maxLife = 0.68;
+  bolt.mesh.visible = true;
+  bolt.x = x;
+  bolt.z = z;
+
+  lightningFlash = Math.max(lightningFlash, 1.0);
+  lightningFlashX = x;
+  lightningFlashZ = z;
+  thunderShake = Math.max(thunderShake, 0.42);
+  playThunder();
+}
+
+// -----------------------------------------------------------------------------
+// GPU PARTICLES — CAMERA BLIZZARD + LOW-ALTITUDE WATER SPRAY + HIT BURSTS
+// -----------------------------------------------------------------------------
+function buildParticles() {
+  // 1) 4,200 pure-GPU blizzard streaks & bokeh ice crystals around camera!
+  const count = 4200;
+  const seeds = new Float32Array(count * 3);
+  const sizes = new Float32Array(count);
+  for (let i = 0; i < count; i++) {
+    seeds[i * 3]     = random() * 2 - 1;
+    seeds[i * 3 + 1] = random();
+    seeds[i * 3 + 2] = random();
+    sizes[i] = 0.6 + random() * 2.4;
+  }
+  const bGeo = new THREE.BufferGeometry();
+  bGeo.setAttribute('position', new THREE.BufferAttribute(seeds, 3));
+  bGeo.setAttribute('aSize', new THREE.BufferAttribute(sizes, 1));
+
+  blizzardMat = new THREE.ShaderMaterial({
+    uniforms: {
+      uTime: { value: 0 },
+      uTravel: { value: 0 },
+      uStorm: { value: 0.25 },
+      uBoost: { value: 0 },
+      uCamPos: { value: new THREE.Vector3() },
+      uColor: { value: _light ? mix(C_WHITE, C_CYAN, 0.25) : mix(C_FG, C_CYAN, 0.35) },
+    },
+    vertexShader: `
+      attribute float aSize;
+      uniform float uTime;
+      uniform float uTravel;
+      uniform float uStorm;
+      uniform float uBoost;
+      uniform vec3 uCamPos;
+      varying float vAlpha;
+      void main() {
+        vec3 s = position;
+        float spanX = 72.0, spanY = 44.0, spanZ = 95.0;
+        // Pure GPU modulo wrapping — zero CPU update per particle!
+        float x = s.x * spanX * 0.5 + sin(uTime * 1.4 + s.z * 21.0) * (2.5 + uStorm * 7.0);
+        float y = mod(s.y * spanY - uTime * (6.5 + uStorm * 11.0), spanY) - spanY * 0.35;
+        float z = mod(s.z * spanZ + uTravel * (1.2 + uBoost * 1.1), spanZ) - spanZ * 0.78;
+        vec3 worldP = uCamPos + vec3(x, y, z);
+        vec4 mv = modelViewMatrix * vec4(worldP, 1.0);
+        float dist = max(1.2, -mv.z);
+        gl_PointSize = clamp((aSize * (22.0 + uBoost * 12.0)) / dist, 1.5, 22.0);
+        vAlpha = smoothstep(spanZ * 0.78, 8.0, dist) * mix(0.58, 0.96, uStorm);
+        gl_Position = projectionMatrix * mv;
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uColor;
+      varying float vAlpha;
+      void main() {
+        vec2 uv = gl_PointCoord - 0.5;
+        float d = length(uv);
+        if (d > 0.5) discard;
+        float core = smoothstep(0.5, 0.04, d);
+        gl_FragColor = vec4(uColor, core * vAlpha);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: _light ? THREE.NormalBlending : THREE.AdditiveBlending,
+  });
+  blizzardPoints = new THREE.Points(bGeo, blizzardMat);
+  blizzardPoints.frustumCulled = false;
+  scene.add(blizzardPoints);
+
+  // 2) Pooled impact/explosion burst particles
+  const maxBurst = 520;
+  const bp = new Float32Array(maxBurst * 3);
+  const bc = new Float32Array(maxBurst * 3);
+  const bs = new Float32Array(maxBurst);
+  const burstGeo = new THREE.BufferGeometry();
+  burstGeo.setAttribute('position', new THREE.BufferAttribute(bp, 3));
+  burstGeo.setAttribute('color', new THREE.BufferAttribute(bc, 3));
+  burstGeo.setAttribute('aSize', new THREE.BufferAttribute(bs, 1));
+  burstData = {
+    cursor: 0, max: maxBurst,
+    vx: new Float32Array(maxBurst), vy: new Float32Array(maxBurst), vz: new Float32Array(maxBurst),
+    life: new Float32Array(maxBurst),
+    geo: burstGeo,
+  };
+  const sparkCanvas = document.createElement('canvas'); sparkCanvas.width = sparkCanvas.height = 64;
+  const sctx = sparkCanvas.getContext('2d');
+  const grad = sctx.createRadialGradient(32, 32, 2, 32, 32, 30);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.35, 'rgba(255,255,255,0.72)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  sctx.fillStyle = grad; sctx.fillRect(0, 0, 64, 64);
+  const sparkTex = new THREE.CanvasTexture(sparkCanvas);
+  const burstMat = new THREE.PointsMaterial({
+    size: 1.55, map: sparkTex, vertexColors: true, transparent: true, opacity: 0.95,
+    depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  burstPoints = new THREE.Points(burstGeo, burstMat);
+  burstPoints.frustumCulled = false;
+  scene.add(burstPoints);
+}
+
+function spawnBurst(x, y, z, color, count = 26, spd = 18) {
+  const pos = burstData.geo.attributes.position.array;
+  const col = burstData.geo.attributes.color.array;
+  for (let i = 0; i < count; i++) {
+    const idx = burstData.cursor++ % burstData.max;
+    burstData.life[idx] = 0.45 + random() * 0.45;
+    pos[idx * 3] = x; pos[idx * 3 + 1] = y; pos[idx * 3 + 2] = z;
+    const theta = random() * Math.PI * 2;
+    const phi = random() * Math.PI - Math.PI / 2;
+    const v = spd * (0.35 + random() * 0.85);
+    burstData.vx[idx] = Math.cos(theta) * Math.cos(phi) * v;
+    burstData.vy[idx] = Math.sin(phi) * v + 3.0;
+    burstData.vz[idx] = Math.sin(theta) * Math.cos(phi) * v + speed * 0.25;
+    col[idx * 3] = color.r; col[idx * 3 + 1] = color.g; col[idx * 3 + 2] = color.b;
+  }
+  burstData.geo.attributes.position.needsUpdate = true;
+  burstData.geo.attributes.color.needsUpdate = true;
+}
+
+// -----------------------------------------------------------------------------
+// GAMEPLAY ENTITIES (GATES, DRONES, GLACIER SPIRES, MINES, CANNONS)
+// -----------------------------------------------------------------------------
+let gateGeo, gateInnerGeo, droneCoreGeo, droneRingGeo, spireGeo, mineGeo, boltGeo, enemyBoltGeo;
+let gateMat, droneMat, droneEyeMat, spireMat, mineMat, boltMat, enemyBoltMat;
+
+function buildEntityPrototypes() {
+  gateGeo = new THREE.TorusGeometry(4.4, 0.28, 8, 6);
+  gateInnerGeo = new THREE.TorusGeometry(3.85, 0.1, 6, 6);
+  gateMat = new THREE.MeshBasicMaterial({ color: C_CYAN });
+
+  droneCoreGeo = new THREE.OctahedronGeometry(1.15, 0);
+  droneRingGeo = new THREE.TorusGeometry(1.75, 0.16, 6, 4);
+  droneMat = new THREE.MeshStandardMaterial({
+    color: mix(C_RED, C_MUTED, 0.3), metalness: 0.75, roughness: 0.28,
+  });
+  droneEyeMat = new THREE.MeshBasicMaterial({ color: mix(C_ORANGE, C_RED, 0.5) });
+
+  spireGeo = new THREE.ConeGeometry(2.6, 26, 6);
+  spireGeo.translate(0, 13, 0);
+  spireMat = new THREE.MeshStandardMaterial({
+    color: mix(C_CYAN, C_BLUE, 0.4),
+    emissive: C_CYAN,
+    emissiveIntensity: _light ? 0.12 : 0.38,
+    metalness: 0.15,
+    roughness: 0.14,
+  });
+
+  mineGeo = new THREE.IcosahedronGeometry(1.35, 0);
+  mineMat = new THREE.MeshStandardMaterial({
+    color: mix(C_MUTED, C_BLACK, 0.4),
+    emissive: C_RED,
+    emissiveIntensity: _light ? 0.25 : 0.75,
+    roughness: 0.35, metalness: 0.75,
+  });
+
+  boltGeo = new THREE.BoxGeometry(0.18, 0.18, 3.6);
+  boltMat = new THREE.MeshBasicMaterial({ color: mix(C_CYAN, C_WHITE, 0.55) });
+  enemyBoltGeo = new THREE.SphereGeometry(0.48, 8, 8);
+  enemyBoltMat = new THREE.MeshBasicMaterial({ color: mix(C_RED, C_ORANGE, 0.4) });
+}
+
+function spawnGate(zPos, xPos, yPos) {
+  const g = new THREE.Group();
+  const outer = new THREE.Mesh(gateGeo, gateMat);
+  const inner = new THREE.Mesh(gateInnerGeo, new THREE.MeshBasicMaterial({ color: mix(C_ACCENT, C_WHITE, 0.4) }));
+  g.add(outer, inner);
+  g.position.set(xPos, yPos, zPos);
+  g.userData = { passed: false, radius: 4.9 };
+  scene.add(g);
+  gates.push(g);
+}
+
+function spawnDrone(zPos, xPos, yPos) {
+  const g = new THREE.Group();
+  const core = new THREE.Mesh(droneCoreGeo, droneMat);
+  const ring = new THREE.Mesh(droneRingGeo, droneMat);
+  ring.rotation.x = Math.PI / 2;
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(0.46, 8, 8), droneEyeMat);
+  eye.position.z = 1.0;
+  g.add(core, ring, eye);
+  g.position.set(xPos, yPos, zPos);
+  g.userData = { baseX: xPos, baseY: yPos, phase: random() * Math.PI * 2, fireTimer: 1.1 + random() * 1.1, hp: 2 };
+  scene.add(g);
+  drones.push(g);
+}
+
+function spawnIceSpire(zPos, xPos, scaleY = 1) {
+  const m = new THREE.Mesh(spireGeo, spireMat);
+  m.position.set(xPos, -1, zPos);
+  m.scale.set(0.8 + random() * 0.65, scaleY, 0.8 + random() * 0.65);
+  m.rotation.y = random() * Math.PI;
+  m.userData = { radius: 2.35 * m.scale.x, height: 24 * scaleY };
+  scene.add(m);
+  iceSpires.push(m);
+}
+
+function spawnMine(zPos, xPos, yPos) {
+  const m = new THREE.Mesh(mineGeo, mineMat);
+  m.position.set(xPos, yPos, zPos);
+  m.userData = { radius: 1.75, spin: (random() * 2 - 1) * 1.8 };
+  scene.add(m);
+  mines.push(m);
+}
+
+function fireCannons() {
+  for (const s of [-1, 1]) {
+    const b = new THREE.Mesh(boltGeo, boltMat);
+    b.position.set(px + s * 1.25, py - 0.12, -2.5);
+    scene.add(b);
+    projectiles.push(b);
+  }
+  sound(680, 0.065, 'sawtooth', 190, 0.065);
+  noise(0.04, 0.05, 1400);
+}
+
+// -----------------------------------------------------------------------------
+// PROCEDURAL WEB AUDIO (ENGINE HUM, AFTERBURNER, THUNDER, POWER-UP CHIMES)
+// -----------------------------------------------------------------------------
+function initContinuousAudio() {
+  if (_muted || !_audio || _audio.state !== 'running' || jetEngineNode) return;
+  try {
+    const osc = _audio.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = 54;
+    const filt = _audio.createBiquadFilter();
+    filt.type = 'lowpass';
+    filt.frequency.value = 180;
+    const gain = _audio.createGain();
+    gain.gain.value = 0.03;
+    osc.connect(filt).connect(gain).connect(_audio.destination);
+    osc.start();
+    jetEngineNode = osc; jetEngineFilter = filt; jetEngineGain = gain;
+  } catch {}
+}
+
+function playThunder() {
+  if (_muted || _audio?.state !== 'running') return;
+  noise(1.15, 0.24, 340);
+  sound(68, 0.65, 'triangle', 26, 0.14);
+}
+
+function playHarborPowerOn() {
+  sound(165, 0.28, 'sine', 440, 0.07);
+  sound(330, 0.42, 'triangle', 660, 0.04);
+}
+
+function damagePlayer(amount, label) {
+  if (invulnTimer > 0) return;
+  hull = Math.max(0, hull - amount);
+  invulnTimer = 0.78;
+  shake = Math.max(shake, 0.85);
+  rollShake = (random() > 0.5 ? 1 : -1) * 0.22;
+  fovKick = 5.5;
+  hitFlash = 0.9;
+  hitstop = 0.035;
+  combo = 1;
+  comboTimer = 0;
+  spawnBurst(px, py, 0, C_ORANGE, 34, 24);
+  noise(0.45, 0.32, 520);
+  sound(150, 0.26, 'sawtooth', 42, 0.18);
+  if (hull <= 0) {
+    spawnBurst(px, py, 0, C_RED, 65, 32);
+    endRound(false, {
+      title: 'AIRFRAME LOST',
+      detail: `${label} · ${Math.floor(distance)}m · ${kills} drones · ${gatesCleared} gates`,
+    });
+  }
+}
+
+// -----------------------------------------------------------------------------
+// BUILD / RESIZE / RESET / UPDATE / DRAW
+// -----------------------------------------------------------------------------
+function setupPost() {
+  if (_light) { composer = null; bloomPass = null; return; }
+  composer = new THREE.EffectComposer(renderer);
+  composer.addPass(new THREE.RenderPass(scene, camera));
+  bloomPass = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 0.58, 0.45, 0.62);
+  composer.addPass(bloomPass);
+  composer.addPass(new THREE.OutputPass());
+}
+
+function build() {
+  stormFillLight = new THREE.DirectionalLight(mix(C_CYAN, C_WHITE, 0.55), 0);
+  stormFillLight.position.set(0, 60, -80);
+  scene.add(stormFillLight);
+
+  rimLight = new THREE.DirectionalLight(C_CYAN, _light ? 0.5 : 1.15);
+  rimLight.position.set(-22, 16, -24);
+  scene.add(rimLight);
+
+  buildVolumetricClouds();
+  buildGlacierWalls();
+  buildBiomeFloorsAndMegacity();
+  buildHarbor();
+  buildWaterAndReflection();
+  buildLightningPool();
+  buildFighterJet();
+  buildParticles();
+  buildEntityPrototypes();
+  setupPost();
+  initTouchControls();
+
+  // Warm title flyby look: harbor already starting to power on
+  harborPowerWave = 95;
+}
+
+function resized() {
+  const rw = Math.max(256, Math.floor(innerWidth * 0.5));
+  const rh = Math.max(256, Math.floor(innerHeight * 0.5));
+  if (reflectionRT) reflectionRT.setSize(rw, rh);
+  if (composer) composer.setSize(innerWidth, innerHeight);
+  if (bloomPass) bloomPass.resolution.set(innerWidth, innerHeight);
+}
+
+function clearEntities() {
+  for (const arr of [gates, drones, iceSpires, mines, projectiles, enemyBolts]) {
+    for (const o of arr) scene.remove(o);
+    arr.length = 0;
+  }
+}
+
+function reset() {
+  clearEntities();
+  px = 0; py = 7.4; pvx = 0; pvy = 0;
+  bankAngle = 0; pitchAngle = 0;
+  hull = MAX_HULL; boost = 100; isBoosting = false;
+  speed = 56; distance = 0; score = 0; combo = 1; comboTimer = 0;
+  kills = 0; gatesCleared = 0; invulnTimer = 0; fireCooldown = 0;
+  hitFlash = 0; hitstop = 0; rollShake = 0; fovKick = 0; thunderShake = 0;
+  simTime = 0; stormIntensity = 0.14; sectorIdx = 0; lastSectorIdx = -1;
+  harborPowerWave = -20; // Watch the ENTIRE neon harbor switch ON row by row!
+  spawnGateTimer = 0.6;
+  spawnDroneTimer = 3.8;
+  spawnHazardTimer = 5.2;
+  lightningCooldown = 2.4;
+  lightningFlash = 0;
+
+  // Immediate welcome gate + flanking scenery so frame 1 looks alive and inviting!
+  spawnGate(-72, 0, 7.6);
+  spawnGate(-138, 6.5, 9.2);
+  spawnDrone(-165, -7, 8.8);
+  spawnDrone(-182, 7.5, 9.6);
+  spawnIceSpire(-215, -16, 1.0);
+  spawnIceSpire(-235, 16.5, 1.15);
+
+  jetGroup.position.set(px, py, 0);
+  jetBodyPivot.rotation.set(0, 0, 0);
+  updateHUD();
+}
+
+function screenInput(code) {
+  if (code === 'KeyC') {
+    camMode = (camMode + 1) % 3;
+    updateHUD();
+    return true;
+  }
+  return false;
+}
+
+function updateHUD() {
+  $('hull-fill').style.width = `${(hull / MAX_HULL) * 100}%`;
+  $('hull-fill').style.background = hull < 35 ? PALETTE.red : PALETTE.cyan;
+  $('boost-fill').style.width = `${boost}%`;
+  const mach = 0.8 + (speed / 120) * 1.45;
+  $('speed-readout').textContent = `MACH ${mach.toFixed(2)}`;
+  $('cam-readout').textContent = `${CAM_NAMES[camMode]} · C CAM`;
+  $('alt-value').textContent = `${String(Math.round(py)).padStart(3, '0')}m`;
+  $('alt-layer').textContent = py > CLOUD_DECK_HIGH ? 'STRATOSPHERE' : (py > CLOUD_DECK_LOW ? 'CLOUD DECK' : (py > 38 ? 'SKYLINE' : 'DECK'));
+  $('combo').textContent = `x${combo}`;
+  $('combo').classList.toggle('show', combo > 1);
+  $('kills-readout').textContent = `SPLASH ${kills} · GATES ${gatesCleared}`;
+  $('reticle').classList.toggle('show', state === 'playing');
+  $('horizon-ladder').classList.toggle('show', state === 'playing');
+  $('horizon-ladder').style.transform = `translate(-50%, calc(-50% + ${(-pitchAngle * 46).toFixed(1)}px)) rotate(${(bankAngle * 34).toFixed(1)}deg)`;
+  $('cockpit-mask').classList.toggle('show', camMode === 2);
+}
+
+// Touch controls for Android APK / phones (auto-shows on touch devices!)
+function initTouchControls() {
+  const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0 || innerWidth < 820;
+  const ui = $('touch-ui');
+  if (isTouch) ui.classList.add('active');
+  const zone = $('joy-zone'), knob = $('joy-knob');
+  let activeId = null;
+  const setJoy = (clientX, clientY) => {
+    const r = zone.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const maxR = r.width * 0.42;
+    const dx = THREE.MathUtils.clamp((clientX - cx) / maxR, -1, 1);
+    const dy = THREE.MathUtils.clamp((clientY - cy) / maxR, -1, 1);
+    touchJoyX = dx;
+    touchJoyY = -dy;
+    knob.style.transform = `translate(calc(-50% + ${(dx * maxR).toFixed(1)}px), calc(-50% + ${(dy * maxR).toFixed(1)}px))`;
+  };
+  zone.addEventListener('pointerdown', e => { activeId = e.pointerId; zone.setPointerCapture(e.pointerId); setJoy(e.clientX, e.clientY); _unlockSound(); });
+  zone.addEventListener('pointermove', e => { if (e.pointerId === activeId) setJoy(e.clientX, e.clientY); });
+  const endJoy = e => { if (e.pointerId === activeId) { activeId = null; touchJoyX = 0; touchJoyY = 0; knob.style.transform = 'translate(-50%, -50%)'; } };
+  zone.addEventListener('pointerup', endJoy);
+  zone.addEventListener('pointercancel', endJoy);
+
+  const bindHold = (id, setFn) => {
+    const el = $(id);
+    el.addEventListener('pointerdown', e => { e.preventDefault(); setFn(true); el.classList.add('down'); _unlockSound(); });
+    const off = () => { setFn(false); el.classList.remove('down'); };
+    el.addEventListener('pointerup', off);
+    el.addEventListener('pointercancel', off);
+    el.addEventListener('pointerleave', off);
+  };
+  bindHold('tb-fire', v => { touchFire = v; });
+  bindHold('tb-boost', v => { touchBoost = v; });
+  $('tb-cam').addEventListener('pointerdown', e => { e.preventDefault(); camMode = (camMode + 1) % 3; updateHUD(); });
+  $('tb-pause').addEventListener('pointerdown', e => { e.preventDefault(); if (state === 'playing') show('paused'); else if (state === 'paused') show('playing'); });
+}
+
+function update(dt) {
+  if (hitstop > 0) { hitstop -= dt; return; }
+  simTime += dt;
+
+  initContinuousAudio();
+
+  if (wasPressed('cam')) {
+    camMode = (camMode + 1) % 3;
+    sound(520, 0.05, 'triangle', 740, 0.06);
+  }
+
+  // Controls (keyboard + smooth analog touch stick!)
+  const ix = THREE.MathUtils.clamp((isHeld('right') ? 1 : 0) - (isHeld('left') ? 1 : 0) + touchJoyX, -1, 1);
+  const iy = THREE.MathUtils.clamp((isHeld('up') ? 1 : 0) - (isHeld('down') ? 1 : 0) + touchJoyY, -1, 1);
+  const wantBoost = (isHeld('boost') || touchBoost) && boost > 4;
+  isBoosting = wantBoost;
+  if (isBoosting) boost = Math.max(0, boost - 28 * dt);
+  else boost = Math.min(100, boost + 20 * dt);
+
+  const baseSpeed = Math.min(126, 58 + simTime * 1.15);
+  const targetSpeed = isBoosting ? baseSpeed * 1.48 : baseSpeed;
+  speed = THREE.MathUtils.damp(speed, targetSpeed, 5.0, dt);
+
+  // Expansive Ace-Combat / Cyberpunk aerial freedom! Low = canyon trench, High = open sky above clouds!
+  const flyXLimit = THREE.MathUtils.lerp(FLY_X_LOW, FLY_X_HIGH, THREE.MathUtils.smoothstep(py, 28, 72));
+  pvx = THREE.MathUtils.damp(pvx, ix * (32 + py * 0.14), 7.5, dt);
+  pvy = THREE.MathUtils.damp(pvy, iy * 34.0, 6.8, dt);
+  px = THREE.MathUtils.clamp(px + pvx * dt, -flyXLimit, flyXLimit);
+  py = THREE.MathUtils.clamp(py + pvy * dt, FLY_Y_MIN, FLY_Y_MAX);
+  bankAngle = THREE.MathUtils.damp(bankAngle, -ix * 0.85 - pvx * 0.01, 9.0, dt);
+  pitchAngle = THREE.MathUtils.damp(pitchAngle, iy * 0.36 + pvy * 0.008, 9.0, dt);
+
+  distance += speed * dt;
+  score += speed * dt * (isBoosting ? 0.55 : 0.34) * combo;
+
+  // Sector cycle: 0 Harbor Ignition -> 1 Glacier Fjord -> 2 Maelstrom Storm
+  const cyclePos = (simTime % 34) / 34;
+  sectorIdx = cyclePos < 0.34 ? 0 : (cyclePos < 0.64 ? 1 : 2);
+  const targetStorm = sectorIdx === 2 ? 0.96 : (sectorIdx === 1 ? 0.45 : 0.14);
+  stormIntensity = THREE.MathUtils.damp(stormIntensity, targetStorm, 0.42, dt);
+
+  if (sectorIdx !== lastSectorIdx) {
+    lastSectorIdx = sectorIdx;
+    const names = ['HARBOR IGNITION', 'GLACIER FJORD', 'MAELSTROM STORM'];
+    $('sector-tag').textContent = names[sectorIdx];
+    $('storm-banner').textContent = sectorIdx === 2 ? 'ENTERING STORM FRONT' : (sectorIdx === 0 ? 'HARBOR GRID ONLINE' : 'GLACIER CHANNEL');
+    $('storm-banner').classList.add('show');
+    if (sectorIdx === 0) { harborPowerWave = -20; playHarborPowerOn(); }
+    if (sectorIdx === 2) triggerLightning(0, -165);
+    setTimeout(() => $('storm-banner').classList.remove('show'), 2100);
+  }
+
+  // Harbor sequential switch-on sweep!
+  harborPowerWave += dt * 78;
+
+  // Subtle boost camera vibration
+  if (isBoosting) shake = Math.max(shake, 0.08);
+
+  // Timers
+  invulnTimer = Math.max(0, invulnTimer - dt);
+  if (comboTimer > 0) { comboTimer -= dt; if (comboTimer <= 0) combo = 1; }
+
+  // Cannons (keyboard or touch)
+  fireCooldown = Math.max(0, fireCooldown - dt);
+  if ((isHeld('action') || touchFire) && fireCooldown <= 0) {
+    fireCannons();
+    fireCooldown = 0.12;
+  }
+
+  // Patterned fair spawning scaled around the player's current altitude band!
+  const activeSpan = THREE.MathUtils.lerp(FLY_X_LOW - 4, FLY_X_HIGH - 16, THREE.MathUtils.smoothstep(py, 28, 72));
+  spawnGateTimer -= dt;
+  if (spawnGateTimer <= 0) {
+    spawnGateTimer = Math.max(2.0, 3.2 - simTime * 0.014);
+    const gx = THREE.MathUtils.clamp(px + (random() * 2 - 1) * 18, -activeSpan, activeSpan);
+    const gy = THREE.MathUtils.clamp(py + (random() * 2 - 1) * 16, 6.0, FLY_Y_MAX - 10);
+    spawnGate(FAR_Z, gx, gy);
+  }
+
+  spawnDroneTimer -= dt;
+  if (spawnDroneTimer <= 0) {
+    spawnDroneTimer = Math.max(1.05, 2.35 - simTime * 0.016);
+    const n = sectorIdx === 2 && random() > 0.4 ? 2 : 1;
+    for (let k = 0; k < n; k++) {
+      const dx = THREE.MathUtils.clamp(px + (random() * 2 - 1) * 20, -activeSpan, activeSpan);
+      const dy = THREE.MathUtils.clamp(py + (random() * 2 - 1) * 14, 5.5, FLY_Y_MAX - 8);
+      spawnDrone(FAR_Z - k * 14, dx, dy);
+    }
+  }
+
+  spawnHazardTimer -= dt;
+  if (spawnHazardTimer <= 0) {
+    spawnHazardTimer = Math.max(1.1, 2.3 - simTime * 0.012);
+    if (py < 24 && (sectorIdx === 1 || random() > 0.45)) {
+      const side = random() > 0.5 ? 1 : -1;
+      spawnIceSpire(FAR_Z, side * (8 + random() * 9.5), 0.72 + random() * 0.75);
+    } else {
+      const mx = THREE.MathUtils.clamp(px + (random() * 2 - 1) * 22, -activeSpan, activeSpan);
+      const my = THREE.MathUtils.clamp(py + (random() * 2 - 1) * 16, 5.0, FLY_Y_MAX - 8);
+      spawnMine(FAR_Z, mx, my);
+    }
+  }
+
+  // Update projectiles & check hits
+  for (let i = projectiles.length - 1; i >= 0; i--) {
+    const b = projectiles[i];
+    b.position.z -= 165 * dt;
+    let dead = b.position.z < FAR_Z;
+    if (!dead) {
+      for (let j = drones.length - 1; j >= 0; j--) {
+        const d = drones[j];
+        if (Math.abs(b.position.x - d.position.x) < 2.4 && Math.abs(b.position.y - d.position.y) < 2.4 && Math.abs(b.position.z - d.position.z) < 4.5) {
+          d.userData.hp--;
+          dead = true;
+          spawnBurst(d.position.x, d.position.y, d.position.z, C_ORANGE, 14, 16);
+          if (d.userData.hp <= 0) {
+            kills++;
+            combo = Math.min(8, combo + 1);
+            comboTimer = 5.5;
+            score += 150 * combo;
+            shake = Math.max(shake, 0.28);
+            hitstop = 0.02;
+            spawnBurst(d.position.x, d.position.y, d.position.z, C_YELLOW, 30, 26);
+            noise(0.24, 0.22, 900);
+            sound(240 + combo * 45, 0.14, 'square', 90, 0.09);
+            scene.remove(d); drones.splice(j, 1);
+          } else {
+            sound(480, 0.06, 'triangle', 280, 0.07);
+          }
+          break;
+        }
+      }
+    }
+    if (!dead) {
+      for (let j = mines.length - 1; j >= 0; j--) {
+        const m = mines[j];
+        if (b.position.distanceToSquared(m.position) < 6.8) {
+          dead = true;
+          kills++;
+          score += 90 * combo;
+          spawnBurst(m.position.x, m.position.y, m.position.z, C_RED, 22, 20);
+          noise(0.2, 0.18, 700);
+          scene.remove(m); mines.splice(j, 1);
+          break;
+        }
+      }
+    }
+    if (dead) { scene.remove(b); projectiles.splice(i, 1); }
+  }
+
+  // Update gates
+  for (let i = gates.length - 1; i >= 0; i--) {
+    const g = gates[i];
+    g.position.z += speed * dt;
+    g.rotation.z += dt * 0.9;
+    if (!g.userData.passed && g.position.z > -2.5 && g.position.z < 2.8) {
+      const dist = Math.hypot(g.position.x - px, g.position.y - py);
+      if (dist < g.userData.radius) {
+        g.userData.passed = true;
+        gatesCleared++;
+        combo = Math.min(8, combo + 1);
+        comboTimer = 6.0;
+        hull = Math.min(MAX_HULL, hull + 8);
+        boost = Math.min(100, boost + 22);
+        score += 250 * combo;
+        fovKick = 4.2;
+        spawnBurst(g.position.x, g.position.y, 0, C_CYAN, 24, 18);
+        sound(523.25 * (1 + combo * 0.06), 0.14, 'triangle', 784 * (1 + combo * 0.06), 0.1);
+        sound(1046.5, 0.18, 'sine', 1318, 0.05);
+      }
+    }
+    if (g.position.z > NEAR_Z) { scene.remove(g); gates.splice(i, 1); }
+  }
+
+  // Update drones
+  for (let i = drones.length - 1; i >= 0; i--) {
+    const d = drones[i];
+    d.position.z += (speed * 0.88) * dt;
+    d.userData.phase += dt * 2.2;
+    d.position.x = d.userData.baseX + Math.sin(d.userData.phase) * 3.8;
+    d.position.y = d.userData.baseY + Math.cos(d.userData.phase * 1.3) * 1.5;
+    d.rotation.z = Math.sin(d.userData.phase) * 0.4;
+    d.userData.fireTimer -= dt;
+    if (d.userData.fireTimer <= 0 && d.position.z < -26 && d.position.z > -190) {
+      d.userData.fireTimer = 1.65;
+      const eb = new THREE.Mesh(enemyBoltGeo, enemyBoltMat);
+      eb.position.copy(d.position);
+      _v1.set(px - d.position.x, py - d.position.y, -d.position.z).normalize();
+      eb.userData = { vx: _v1.x * 28, vy: _v1.y * 28, vz: speed + 42 };
+      scene.add(eb);
+      enemyBolts.push(eb);
+    }
+    if (Math.abs(d.position.z) < 2.8 && Math.hypot(d.position.x - px, d.position.y - py) < 2.8) {
+      scene.remove(d); drones.splice(i, 1);
+      damagePlayer(32, 'Collided with interceptor drone');
+      continue;
+    }
+    if (d.position.z > NEAR_Z) { scene.remove(d); drones.splice(i, 1); }
+  }
+
+  // Enemy bolts
+  for (let i = enemyBolts.length - 1; i >= 0; i--) {
+    const eb = enemyBolts[i];
+    eb.position.x += eb.userData.vx * dt;
+    eb.position.y += eb.userData.vy * dt;
+    eb.position.z += eb.userData.vz * dt;
+    if (Math.abs(eb.position.z) < 2.2 && Math.hypot(eb.position.x - px, eb.position.y - py) < 2.15) {
+      scene.remove(eb); enemyBolts.splice(i, 1);
+      damagePlayer(22, 'Shot down by plasma fire');
+      continue;
+    }
+    if (eb.position.z > NEAR_Z) { scene.remove(eb); enemyBolts.splice(i, 1); }
+  }
+
+  // Glacier spires
+  for (let i = iceSpires.length - 1; i >= 0; i--) {
+    const sp = iceSpires[i];
+    sp.position.z += speed * dt;
+    if (Math.abs(sp.position.z) < 2.6 && Math.abs(sp.position.x - px) < sp.userData.radius + 1.0 && py < sp.userData.height) {
+      damagePlayer(35, 'Struck a glacier spire');
+    }
+    if (sp.position.z > NEAR_Z) { scene.remove(sp); iceSpires.splice(i, 1); }
+  }
+
+  // Floating mines
+  for (let i = mines.length - 1; i >= 0; i--) {
+    const m = mines[i];
+    m.position.z += speed * dt;
+    m.rotation.x += m.userData.spin * dt;
+    m.rotation.y += m.userData.spin * 0.7 * dt;
+    if (Math.abs(m.position.z) < 2.5 && Math.hypot(m.position.x - px, m.position.y - py) < m.userData.radius + 1.15) {
+      scene.remove(m); mines.splice(i, 1);
+      damagePlayer(30, 'Detonated an ice mine');
+      continue;
+    }
+    if (m.position.z > NEAR_Z) { scene.remove(m); mines.splice(i, 1); }
+  }
+
+  updateHUD();
+}
+
+// -----------------------------------------------------------------------------
+// DRAW (RUNS IN EVERY STATE SO WORLD, CLOUDS, LIGHTNING & WATER STAY ALIVE!)
+// -----------------------------------------------------------------------------
+function draw(dt) {
+  const animDt = state === 'paused' ? 0 : dt;
+  const flowSpeed = state === 'playing' ? speed : (state === 'title' ? 38 : 14);
+  if (state !== 'playing') simTime += animDt;
+
+  // Scroll harbor chunks & animate sequential NEON SWITCH-ON!
+  for (const chunk of harborChunks) {
+    chunk.position.z += flowSpeed * animDt;
+    if (chunk.position.z > NEAR_Z + 12) chunk.position.z -= TOTAL_LEN;
+    const distFromNear = NEAR_Z - chunk.position.z;
+    const targetPower = (state === 'title' || distFromNear < harborPowerWave) ? 1 : 0;
+    chunk.userData.power = THREE.MathUtils.damp(chunk.userData.power, targetPower, targetPower ? 7.5 : 3.0, animDt);
+    const flicker = chunk.userData.power > 0.15 && chunk.userData.power < 0.88
+      ? (Math.sin(simTime * 58 + chunk.userData.chunkIndex * 3.1) > -0.25 ? 1.15 : 0.2)
+      : 1.0;
+    const emInt = chunk.userData.power * flicker * (_light ? 0.38 : 1.75);
+    for (const m of chunk.userData.mats) m.emissiveIntensity = emInt;
+    for (const lm of chunk.userData.lamps) lm.color.copy(lm.userData.baseColor).multiplyScalar(0.18 + chunk.userData.power * flicker * (_light ? 0.9 : 1.4));
+  }
+
+  // Scroll displaced glacier cliff chunks seamlessly
+  for (const gc of glacierChunks) {
+    gc.position.z += flowSpeed * animDt;
+    if (gc.position.z > NEAR_Z + 12) gc.position.z -= TOTAL_LEN;
+  }
+
+  // Scroll solid Cyberpunk megacity ground chunks & animate hover-traffic light streams!
+  for (const mc of cityChunks) {
+    mc.position.z += flowSpeed * animDt;
+    if (mc.position.z > NEAR_Z + 12) mc.position.z -= TOTAL_LEN;
+    if (mc.userData.cars) {
+      for (const car of mc.userData.cars) {
+        car.position.z += car.userData.spd * animDt;
+        if (car.position.z > CHUNK_LEN * 0.5) car.position.z -= CHUNK_LEN;
+        if (car.position.z < -CHUNK_LEN * 0.5) car.position.z += CHUNK_LEN;
+      }
+    }
+  }
+
+  // Scroll solid cracked glacier shelf floor chunks!
+  for (const ic of iceFloorChunks) {
+    ic.position.z += flowSpeed * animDt;
+    if (ic.position.z > NEAR_Z + 12) ic.position.z -= TOTAL_LEN;
+  }
+
+  // Rotate lighthouse beams & blink crane beacons
+  for (const beam of lighthouseBeams) beam.rotation.y += animDt * 0.9;
+  const blink = Math.sin(simTime * 5.2) > 0.1 ? 1.0 : 0.25;
+  for (const b of craneBeacons) b.scale.setScalar(0.85 + blink * 0.35);
+
+  // Scroll 3D volumetric storm cloud puffs
+  for (const p of cloudPuffs) {
+    p.position.z += (flowSpeed * 0.52) * animDt;
+    if (p.position.z > NEAR_Z + 20) p.position.z -= TOTAL_LEN;
+    p.position.y = p.userData.baseY - stormIntensity * p.userData.stormDrop;
+    p.lookAt(camera.position);
+  }
+  if (cloudPuffs.length) {
+    const pm = cloudPuffs[0].material;
+    pm.uniforms.uTime.value = simTime;
+    pm.uniforms.uStorm.value = stormIntensity;
+    pm.uniforms.uLightning.value = lightningFlash;
+  }
+
+  // Branching lightning strikes & strobe decay
+  if (state !== 'paused') {
+    lightningCooldown -= animDt * (0.65 + stormIntensity * 1.45);
+    if (lightningCooldown <= 0) {
+      lightningCooldown = THREE.MathUtils.lerp(4.4, 1.35, stormIntensity) + random() * 1.4;
+      triggerLightning();
+    }
+    lightningFlash = Math.max(0, lightningFlash - animDt * 2.8);
+    thunderShake = Math.max(0, thunderShake - animDt * 1.2);
+  }
+  for (const bolt of lightningBolts) {
+    if (bolt.life > 0) {
+      bolt.life -= animDt;
+      const t = bolt.life / bolt.maxLife;
+      // Realistic double return-stroke strobe!
+      const strobe = t > 0.75 ? 1.0 : (t > 0.52 && t < 0.64 ? 0.95 : t * 0.65);
+      bolt.mat.uniforms.uAlpha.value = Math.max(0, strobe);
+      if (bolt.life <= 0) bolt.mesh.visible = false;
+    }
+  }
+
+  // Update glacier displacement & subsurface scattering uniforms
+  for (const gm of glacierMats) {
+    if (gm.uniforms.uTime) gm.uniforms.uTime.value = simTime;
+    if (gm.uniforms.uOffsetZ) gm.uniforms.uOffsetZ.value = -distance * 0.45 - simTime * (state === 'playing' ? 0 : 14);
+    if (gm.uniforms.uLightning) gm.uniforms.uLightning.value = lightningFlash;
+    if (gm.uniforms.uLightningPos) gm.uniforms.uLightningPos.value.set(lightningFlashX, 42, lightningFlashZ);
+    if (gm.uniforms.uHarborGlow) gm.uniforms.uHarborGlow.value = harborChunks[0]?.userData.power ?? 1.0;
+  }
+
+  // Update volumetric sky dome & water uniforms
+  skyMat.uniforms.uTime.value = simTime;
+  skyMat.uniforms.uStorm.value = stormIntensity;
+  skyMat.uniforms.uLightning.value = lightningFlash;
+  skyMat.uniforms.uLightningDir.value.set(lightningFlashX, 65, lightningFlashZ).normalize();
+  stormFillLight.intensity = lightningFlash * 4.5;
+  sun.intensity = (_light ? 1.5 : 1.35) + lightningFlash * 2.2;
+
+  waterMat.uniforms.uTime.value = simTime;
+  waterMat.uniforms.uStorm.value = stormIntensity;
+  waterMat.uniforms.uLightning.value = lightningFlash;
+  waterMat.uniforms.uJetPos.value.set(px, py, 0);
+
+  // Animate fighter jet, control surfaces, articulated exhaust petals & afterburner shader!
+  const boostVal = isBoosting ? 1.0 : 0.0;
+  if (state === 'title') {
+    px = Math.sin(simTime * 0.55) * 4.2;
+    py = 7.4 + Math.cos(simTime * 0.85) * 1.1;
+    bankAngle = -Math.cos(simTime * 0.55) * 0.34;
+    pitchAngle = -Math.sin(simTime * 0.85) * 0.1;
+  }
+  jetGroup.position.set(px, py, 0);
+  jetBodyPivot.rotation.set(pitchAngle, 0, bankAngle);
+  jetBodyPivot.visible = camMode !== 2; // hide outer hull in cockpit close-up
+  if (cockpitFrameGroup) cockpitFrameGroup.visible = camMode === 2;
+
+  // Blink hull softly during invulnerability frames
+  if (invulnTimer > 0 && camMode !== 2) {
+    jetBodyPivot.visible = Math.floor(invulnTimer * 18) % 2 === 0;
+  }
+
+  // Articulated control surfaces & opening exhaust nozzle petals
+  stabLeft.rotation.x = -pitchAngle * 1.3 - bankAngle * 0.4;
+  stabRight.rotation.x = -pitchAngle * 1.3 + bankAngle * 0.4;
+  rudderLeft.rotation.y = bankAngle * 0.25;
+  rudderRight.rotation.y = bankAngle * 0.25;
+  const petalOpen = 0.06 + boostVal * 0.26;
+  for (const p of nozzleLeftPetals) p.rotation.x = petalOpen;
+  for (const p of nozzleRightPetals) p.rotation.x = petalOpen;
+
+  for (const ab of afterburnerMats) {
+    if (ab.uniforms.uTime) ab.uniforms.uTime.value = simTime;
+    ab.uniforms.uBoost.value = THREE.MathUtils.damp(ab.uniforms.uBoost.value, boostVal, 8.0, animDt);
+  }
+  for (const eng of [jetBodyPivot.userData.leftEng, jetBodyPivot.userData.rightEng]) {
+    if (!eng?.userData.diamonds) continue;
+    for (const dm of eng.userData.diamonds) {
+      const wave = 1.0 + Math.sin(simTime * 52.0 - dm.userData.idx * 1.4) * 0.1;
+      const zStretch = 1.0 + boostVal * 0.48;
+      dm.position.z = 0.48 + (dm.userData.baseZ - 0.48) * zStretch;
+      dm.scale.set(
+        dm.userData.baseScale * (1.0 + boostVal * 0.25) * wave,
+        dm.userData.baseScale * (1.0 + boostVal * 0.25) * wave,
+        dm.userData.baseScale * (1.0 + boostVal * 0.45) * wave
+      );
+    }
+  }
+  burnerLight.intensity = 34 + boostVal * 52 + Math.sin(simTime * 48) * 6;
+  burnerLight.color.copy(mix(C_CYAN, C_ORANGE, boostVal * 0.65));
+
+  // Audio pitch tracks speed + afterburner
+  if (jetEngineNode && _audio?.state === 'running') {
+    const t = _audio.currentTime;
+    jetEngineNode.frequency.setTargetAtTime(48 + speed * 0.62 + (isBoosting ? 24 : 0), t, 0.06);
+    jetEngineFilter.frequency.setTargetAtTime(160 + speed * 2.2 + (isBoosting ? 360 : 0), t, 0.06);
+    jetEngineGain.gain.setTargetAtTime(_muted ? 0 : (state === 'playing' ? 0.036 + (isBoosting ? 0.02 : 0) : 0.012), t, 0.08);
+  }
+
+  // Update GPU blizzard particle box centered ahead of camera
+  blizzardMat.uniforms.uTime.value = simTime;
+  blizzardMat.uniforms.uTravel.value = distance + (state === 'playing' ? 0 : simTime * 36);
+  blizzardMat.uniforms.uStorm.value = stormIntensity;
+  blizzardMat.uniforms.uBoost.value = boostVal;
+  blizzardMat.uniforms.uCamPos.value.copy(camera.position);
+
+  // Update pooled explosion bursts
+  const bp = burstData.geo.attributes.position.array;
+  for (let i = 0; i < burstData.max; i++) {
+    if (burstData.life[i] > 0) {
+      burstData.life[i] -= animDt;
+      bp[i * 3]     += burstData.vx[i] * animDt;
+      bp[i * 3 + 1] += burstData.vy[i] * animDt;
+      bp[i * 3 + 2] += burstData.vz[i] * animDt;
+      burstData.vy[i] -= 18 * animDt;
+    } else {
+      bp[i * 3 + 1] = -999;
+    }
+  }
+  burstData.geo.attributes.position.needsUpdate = true;
+
+  // Dynamic chase / tail close-up / cockpit camera with smooth lag & FOV kick
+  fovKick = THREE.MathUtils.damp(fovKick, 0, 7.5, animDt);
+  const desiredFov = (camMode === 2 ? 64 : (camMode === 1 ? 58 : 56)) + (isBoosting ? 10 : 0) + fovKick;
+  if (Math.abs(camera.fov - desiredFov) > 0.05) {
+    camera.fov = THREE.MathUtils.damp(camera.fov, desiredFov, 7.0, animDt);
+    camera.updateProjectionMatrix();
+  }
+
+  if (state === 'title') {
+    _camDesired.set(px * 0.5 + Math.sin(simTime * 0.35) * 3.4, py + 2.35, 11.2);
+    _camTarget.set(px * 0.6, py - 0.1, -26);
+  } else if (camMode === 0) {
+    _camDesired.set(px * 0.9, py + 2.65, 12.2);
+    _camTarget.set(px * 0.96, py + pitchAngle * 10 - 0.15, -34);
+  } else if (camMode === 1) {
+    // Low tail close-up showcasing hard-surface vents, canopy & shock diamonds!
+    _camDesired.set(px * 0.96, py + 1.45, 7.6);
+    _camTarget.set(px * 0.99, py + pitchAngle * 6 + 0.15, -28);
+  } else {
+    _camDesired.set(px, py + 0.62, -1.65);
+    _camTarget.set(px * 1.05, py + pitchAngle * 18, -46);
+  }
+  camera.position.lerp(_camDesired, 1 - Math.exp(-animDt * 9.5));
+  camera.lookAt(_camTarget);
+
+  // Rotational camera shake punch + thunder rumble
+  rollShake = THREE.MathUtils.damp(rollShake, 0, 9.0, animDt);
+  camera.rotation.z += rollShake + bankAngle * (camMode === 2 ? 0.38 : 0.08);
+  shake = Math.max(shake, thunderShake * 0.25);
+
+  // Screen overlays for lightning flash & hit vignette
+  hitFlash = Math.max(0, hitFlash - animDt * 3.2);
+  $('hit-flash').style.opacity = hitFlash.toFixed(3);
+  $('lightning-flash').style.opacity = (lightningFlash * (_light ? 0.14 : 0.22)).toFixed(3);
+}
+
+// -----------------------------------------------------------------------------
+// REAL PLANAR REFLECTION PASS + OPTIONAL BLOOM COMPOSER
+// -----------------------------------------------------------------------------
+function renderWorld() {
+  // 1) Mirror camera below y = WATER_Y renders the city, clouds, lightning & jet!
+  waterMesh.visible = false;
+  blizzardPoints.visible = false;
+  const prevCockpit = cockpitFrameGroup ? cockpitFrameGroup.visible : false;
+  if (cockpitFrameGroup) cockpitFrameGroup.visible = false;
+
+  mirrorCamera.fov = camera.fov;
+  mirrorCamera.aspect = camera.aspect;
+  mirrorCamera.near = camera.near;
+  mirrorCamera.far = camera.far;
+  mirrorCamera.updateProjectionMatrix();
+
+  mirrorCamera.position.set(camera.position.x, 2 * WATER_Y - camera.position.y, camera.position.z);
+  camera.getWorldDirection(_v2);
+  _mirrorTarget.set(
+    mirrorCamera.position.x + _v2.x * 10,
+    mirrorCamera.position.y - _v2.y * 10,
+    mirrorCamera.position.z + _v2.z * 10
+  );
+  mirrorCamera.up.set(0, 1, 0);
+  mirrorCamera.lookAt(_mirrorTarget);
+  mirrorCamera.updateMatrixWorld();
+
+  const prevTarget = renderer.getRenderTarget();
+  const prevAutoShadow = renderer.shadowMap.autoUpdate;
+  const prevClip = renderer.clippingPlanes;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.clippingPlanes = [waterClipPlane];
+  renderer.setRenderTarget(reflectionRT);
+  renderer.clear();
+  renderer.render(scene, mirrorCamera);
+  renderer.setRenderTarget(prevTarget);
+  renderer.clippingPlanes = prevClip;
+  renderer.shadowMap.autoUpdate = prevAutoShadow;
+
+  waterMesh.visible = true;
+  blizzardPoints.visible = true;
+  if (cockpitFrameGroup) cockpitFrameGroup.visible = prevCockpit;
+
+  // 2) Main pass (with UnrealBloomPass in dark mode, clean direct render in light mode)
+  if (composer) composer.render();
+  else renderer.render(scene, camera);
+}
+
+// =============================================================================
+// THE FRAME, PART TWO: screens, rounds and the loop. Keep it.
+// =============================================================================
+$('best').textContent = best === null ? '—' : formatScore(best);
+
+function show(next) {
+  state = next;
+  for (const id of ['title', 'paused', 'over', 'help']) $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'));
+}
+
+function startRound() {
+  reset();
+  _stepPressed.clear();               // the key that started the round is not its first move
+  _stepClicks.clear();
+  show('playing');
+  sound(440, 0.12, 'square', 880);
+}
+
+function endRound(won, { title, detail } = {}) {
+  if (state !== 'playing') return;
+  // A first round that scored nothing sets no best worth cheering.
+  const isBest = BEST_IS === 'lower' ? won && (best === null || score < best) : score > (best ?? 0);
+  if (isBest) { best = score; saved.set('best', best); $('best').textContent = formatScore(best); }
+  $('over-title').textContent = title ?? (won ? 'YOU WIN' : 'GAME OVER');
+  $('over-detail').textContent = detail ?? `Score ${formatScore(score)}`;
+  $('over-best').textContent = isBest ? 'New best!' : '';
+  show(won ? 'won' : 'over');
+}
+
+for (const line of document.querySelectorAll('.leave')) line.hidden = history.length <= 1;
+
+// The loop: keys → fixed-step simulation → draw → render. Game rules never run in draw.
+const STEP = 1 / 120, _clock = new THREE.Clock();
+let _accumulator = 0;
+
+function frame() {
+  const dt = Math.min(_clock.getDelta(), 0.1);       // a hidden window must not leap ahead
+
+  if (wasPressed('mute')) { _muted = !_muted; saved.set('muted', _muted); }
+  if (state === 'help') {
+    if (_pressed.size) show(_helpFrom);
+  } else if (wasPressed('help') && state !== 'playing') {
+    _helpFrom = state;
+    show('help');
+  } else if ((state === 'title' || state === 'over' || state === 'won') && wasPressed('pause') && history.length > 1) {
+    history.back();                                      // back to Game Vibes, which opened the game
+  } else if (state === 'title' || state === 'over' || state === 'won') {
+    const kept = typeof screenInput === 'function' && [..._pressed].some(code => screenInput(code));
+    if (!kept && (wasPressed('action') || wasClicked(0))) startRound();
+  } else if (state === 'paused') {
+    if (wasPressed('pause')) show('playing');
+    else if (wasPressed('leave') && history.length > 1) history.back();   // back to Game Vibes, mid-round
+  } else if (wasPressed('pause')) {
+    show('paused');
+  } else {
+    _accumulator += dt;
+    for (let steps = 0; _accumulator >= STEP && steps < 12 && state === 'playing'; steps++) {
+      _inStep = true;
+      update(STEP);
+      _inStep = false;
+      _stepPressed.clear();
+      _stepClicks.clear();
+      _accumulator -= STEP;
+    }
+  }
+  if (state !== 'playing') { _accumulator = 0; _stepPressed.clear(); _stepClicks.clear(); }
+  _pressed.clear();
+  _clicks.clear();
+
+  if (typeof draw === 'function') draw(dt, _accumulator / STEP);
+  $('score').textContent = formatScore(score);
+  shake = Math.max(0, shake - dt);
+  const shakeX = (Math.random() - 0.5) * shake, shakeY = (Math.random() - 0.5) * shake;
+  camera.position.x += shakeX;
+  camera.position.y += shakeY;
+  renderWorld();
+  camera.position.x -= shakeX;
+  camera.position.y -= shakeY;
+}
+
+build();
+if (typeof resized === 'function') resized();
+reset();
+renderer.setAnimationLoop(frame);
+</script>
+</body>
+</html>

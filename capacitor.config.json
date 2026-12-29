@@ -1,0 +1,11 @@
+{
+  "appId": "com.cryoviper.game",
+  "appName": "Cryo Viper",
+  "webDir": "www",
+  "backgroundColor": "#1a1b26",
+  "android": {
+    "allowMixedContent": true,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  }
+}

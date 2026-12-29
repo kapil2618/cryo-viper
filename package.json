@@ -1,0 +1,15 @@
+{
+  "name": "cryo-viper",
+  "version": "2.0.0",
+  "description": "Supersonic fighter jet game — cyber-city canyons, glacier ice, planar reflections, volumetric storms",
+  "scripts": {
+    "build": "node -e \"const fs=require('fs'); fs.rmSync('www',{recursive:true,force:true}); fs.mkdirSync('www',{recursive:true}); for(const f of ['index.html','three.min.js','icon.svg']) fs.copyFileSync(f,'www/'+f);\""
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/core": "^6.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}
